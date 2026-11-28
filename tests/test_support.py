@@ -275,3 +275,29 @@ def test_conformance_checks_books_against_tuning_sections(tmp_path, monkeypatch)
     assert results["lora.yaml"] == {"tuner": ()}
     assert set(results["probe.yaml"]) == {"tuner"} and len(results["probe.yaml"]["tuner"]) == 2
     assert not report.ok
+
+
+def test_a_grad_mask_consumer_names_the_sets_it_masks_from_outside_the_book():
+    record = SupportRecord.from_mapping(GRAD_MASKER)
+    rows = book({"rows": {"module": "1", "units": [0, 2]}, "heads": {"module": "2", "units": [1]},
+                 "both": "@rows | @heads"}, schema_version=2)
+    refused = "it selects units as values (`module:1 & units:[0,2]`)"
+    assert any(refused in r for r in record.check_book(rows, sets=["rows"]))  # a value use of a unit set
+    assert record.check_book(rows, masked=["rows"]) == []  # the consumer's `@rows & of:grad`, outside the book
+    assert record.check_book(rows, masked=["both"]) == []  # a mask reaches the sets it references
+    assert record.tuning.check_book(rows, sets=["heads"], masked=["rows"]) == [
+        "b: set `heads`: it selects units as values (`module:2 & units:[1]`), and this consumer applies unit sets "
+        "only as gradient masks (`units: grad-mask`), under `of: grad`"]
+
+
+def test_a_grad_mask_consumer_judges_a_set_by_each_use_not_once_per_book():
+    record = SupportRecord.from_mapping(GRAD_MASKER)
+    masked_inside = book({"rows": {"module": "1", "units": [0, 2]}, "rows_grad": "@rows & of:grad",
+                          "thaw": "@rows | module:k_proj"}, schema_version=2)
+    assert record.check_book(masked_inside) == []  # the book's own reference makes `rows` a mask
+    assert record.check_book(masked_inside, sets=["rows_grad"]) == []
+    value_use = record.check_book(masked_inside, sets=["rows"])  # the caller uses `@rows` as values
+    assert len(value_use) == 1 and "set `rows`: it selects units as values" in value_use[0]
+    through = record.check_book(masked_inside, sets=["thaw"])  # a value use reaches `rows` by reference
+    assert len(through) == 1 and "set `rows`: it selects units as values" in through[0]
+    assert record.check_book(masked_inside, sets=["rows_grad"], masked=["rows"]) == []
