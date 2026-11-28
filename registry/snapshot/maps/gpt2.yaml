@@ -1,6 +1,7 @@
-# GPT2LMHeadModel: the seed map at component map schema 5, with each row's measured weight layout recorded by
-# venngram.maps.verification.with_layouts against openai-community/gpt2's configuration. Generated; do not edit.
-schema_version: 5
+# GPT2LMHeadModel: the seed map at component map schema 6, with each row's measured weight layout and attention
+# head size recorded by venngram.maps.verification.with_layouts against openai-community/gpt2's configuration.
+# A checkpoint whose head size differs is refused by the view. Generated; do not edit.
+schema_version: 6
 architecture: GPT2LMHeadModel
 components:
   embed:
@@ -28,6 +29,7 @@ components:
     module: transformer.h.{i}.attn.c_proj
     kind: linear
     layout: in_out
+    unit_block: 64
   blocks.{i}.ln2:
     module: transformer.h.{i}.ln_2
     kind: norm

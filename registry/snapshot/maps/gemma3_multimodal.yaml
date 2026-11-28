@@ -1,6 +1,7 @@
-# Gemma3ForConditionalGeneration: the seed map at component map schema 5, with each row's measured weight layout recorded by
-# venngram.maps.verification.with_layouts against google/gemma-3-4b-it's configuration. Generated; do not edit.
-schema_version: 5
+# Gemma3ForConditionalGeneration: the seed map at component map schema 6, with each row's measured weight layout and attention
+# head size recorded by venngram.maps.verification.with_layouts against google/gemma-3-4b-it's configuration.
+# A checkpoint whose head size differs is refused by the view. Generated; do not edit.
+schema_version: 6
 architecture: Gemma3ForConditionalGeneration
 properties:
   sandwich_norms: true
@@ -28,14 +29,17 @@ components:
     module: model.language_model.layers.{i}.self_attn.q_proj
     kind: linear
     layout: out_in
+    unit_block: 256
   blocks.{i}.attn.k:
     module: model.language_model.layers.{i}.self_attn.k_proj
     kind: linear
     layout: out_in
+    unit_block: 256
   blocks.{i}.attn.v:
     module: model.language_model.layers.{i}.self_attn.v_proj
     kind: linear
     layout: out_in
+    unit_block: 256
   blocks.{i}.attn.q_norm:
     module: model.language_model.layers.{i}.self_attn.q_norm
     kind: norm
@@ -46,6 +50,7 @@ components:
     module: model.language_model.layers.{i}.self_attn.o_proj
     kind: linear
     layout: out_in
+    unit_block: 256
   blocks.{i}.ln1_post:
     module: model.language_model.layers.{i}.post_attention_layernorm
     kind: norm
@@ -93,18 +98,22 @@ components:
     module: model.vision_tower.encoder.layers.{i}.self_attn.q_proj
     kind: linear
     layout: out_in
+    unit_block: 72
   vision.blocks.{i}.attn.k:
     module: model.vision_tower.encoder.layers.{i}.self_attn.k_proj
     kind: linear
     layout: out_in
+    unit_block: 72
   vision.blocks.{i}.attn.v:
     module: model.vision_tower.encoder.layers.{i}.self_attn.v_proj
     kind: linear
     layout: out_in
+    unit_block: 72
   vision.blocks.{i}.attn.o:
     module: model.vision_tower.encoder.layers.{i}.self_attn.out_proj
     kind: linear
     layout: out_in
+    unit_block: 72
   vision.blocks.{i}.ln2:
     module: model.vision_tower.encoder.layers.{i}.layer_norm2
     kind: norm

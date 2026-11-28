@@ -57,6 +57,31 @@ def tiny(architecture: str, device: str = "meta") -> nn.Module:
         return getattr(transformers, architecture)(CONFIGS[architecture]())
 
 
+def without_unit_blocks(doc: dict) -> dict:
+    """A map document without its recorded head sizes (``unit_block``), which are its pinned checkpoint's."""
+    import copy
+
+    out = copy.deepcopy(doc)
+    for row in out.get("components", {}).values():
+        if isinstance(row, dict):
+            row.pop("unit_block", None)
+    return out
+
+
+def measured_for(architecture: str, model: nn.Module | None = None):
+    """The registry's map for ``architecture`` with its head sizes measured on ``model`` (a tiny one by default): a
+    published map records its pinned checkpoint's head sizes, which a tiny model does not share, so a test that
+    verifies the map on a tiny model measures them on that model, as the map builder would."""
+    import yaml
+    from pathlib import Path
+
+    from venngram.maps.verification import with_layouts
+
+    model = model if model is not None else tiny(architecture)
+    doc = yaml.safe_load(Path(component_map_for(architecture).source).read_text(encoding="utf-8"))
+    return from_document(with_layouts(without_unit_blocks(doc), model))
+
+
 # A deliberately varied, bounded sample, independent of how many maps a registry contains.
 SAMPLED_ARCHITECTURES = ("GPT2LMHeadModel", "LlamaForCausalLM", "Qwen3_5ForConditionalGeneration")
 
