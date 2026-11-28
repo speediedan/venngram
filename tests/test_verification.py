@@ -5,7 +5,7 @@ import pytest
 import torch
 import yaml
 from torch import nn
-from test_maps import CONFIGS, SAMPLED_ARCHITECTURES, tiny
+from test_maps import CONFIGS, measured_for, SAMPLED_ARCHITECTURES, tiny, without_unit_blocks
 from test_maps_any_architecture import HYBRID, Hybrid
 
 from venngram import AddressBook, ParamSpace
@@ -23,11 +23,13 @@ pytest.importorskip("transformers")
 
 @pytest.mark.parametrize("architecture", SAMPLED_ARCHITECTURES)
 def test_sampled_registry_maps_verify_from_their_configuration(architecture):
-    report = verify(CONFIGS[architecture](), architecture=architecture)
+    published = verify(CONFIGS[architecture](), architecture=architecture)
+    assert published.check("unit_block").status == "failed", str(published)  # its head sizes are the checkpoint's
+    report = verify(CONFIGS[architecture](), measured_for(architecture), architecture=architecture)
     assert report.status == "verified", str(report)
     record = report.record()
     assert record["status"] == "verified" and set(record["checks"]) == {"exists", "partition", "shapes", "layout",
-                                                                                "order"}
+                                                                                "unit_block", "order"}
     assert record["config"]["source"] == "config" and len(record["config"]["sha256"]) == 64
 
 
@@ -114,7 +116,10 @@ def test_tiny_config_keeps_grouped_queries_and_shrinks_nested_sections():
 def test_the_command_line_writes_a_record(tmp_path, monkeypatch):
     import transformers
 
-    monkeypatch.setattr(transformers.AutoConfig, "from_pretrained", lambda _id: CONFIGS["OPTForCausalLM"]())
+    # the checkpoint's head size (64), which the published map records
+    monkeypatch.setattr(transformers.AutoConfig, "from_pretrained", lambda _id: transformers.OPTConfig(
+        vocab_size=64, hidden_size=128, ffn_dim=32, num_hidden_layers=3, num_attention_heads=2,
+        word_embed_proj_dim=128, max_position_embeddings=32))
     record = tmp_path / "record.yaml"
     assert main(["facebook/opt-tiny", "--architecture", "OPTForCausalLM", "--record", str(record)]) == 0
     written = yaml.safe_load(record.read_text())
@@ -123,7 +128,8 @@ def test_the_command_line_writes_a_record(tmp_path, monkeypatch):
 
 
 def test_a_model_on_the_meta_device_and_no_config_skips_order_without_failing():
-    report = verify(tiny("LlamaForCausalLM"), order=True)
+    model = tiny("LlamaForCausalLM")
+    report = verify(model, measured_for("LlamaForCausalLM", model), order=True)
     assert report.check("order").status in ("passed", "skipped")
     assert report.passed
 
@@ -179,9 +185,11 @@ def test_a_unit_dimension_is_refused_by_name_where_it_is_not_defined():
     doc = seed_document("LlamaForCausalLM")
     for row in doc["components"].values():  # a map that records no layout (the published one now does)
         row.pop("layout", None)
+        row.pop("unit_block", None)  # a head size needs a layout
     unrecorded = MapStructure(model, from_document(doc))
     assert "records no `layout` for `mlp.out`" in str(unrecorded.unit_dim("model.layers.0.mlp.down_proj.weight", 2))
-    structure = MapStructure(model, from_document(with_layouts(seed_document("LlamaForCausalLM"), model)))
+    structure = MapStructure(model, from_document(with_layouts(without_unit_blocks(seed_document("LlamaForCausalLM")),
+                                                               model)))
     assert "only a row's own weight and bias" in str(
         structure.unit_dim("model.layers.0.mlp.down_proj.lora_A.default.weight", 2))
     assert "has 3 dimensions" in str(structure.unit_dim("model.layers.0.mlp.down_proj.weight", 3))

@@ -1,6 +1,7 @@
-# Qwen3_5ForConditionalGeneration: the seed map at component map schema 5, with each row's measured weight layout recorded by
-# venngram.maps.verification.with_layouts against Qwen/Qwen3.5-4B's configuration. Generated; do not edit.
-schema_version: 5
+# Qwen3_5ForConditionalGeneration: the seed map at component map schema 6, with each row's measured weight layout and attention
+# head size recorded by venngram.maps.verification.with_layouts against Qwen/Qwen3.5-4B's configuration.
+# A checkpoint whose head size differs is refused by the view. Generated; do not edit.
+schema_version: 6
 architecture: Qwen3_5ForConditionalGeneration
 properties:
   sandwich_norms: false
@@ -33,16 +34,19 @@ components:
     kind: linear
     optional: true
     layout: out_in
+    unit_block: 512
   blocks.{i}.attn.k:
     module: model.language_model.layers.{i}.self_attn.k_proj
     kind: linear
     optional: true
     layout: out_in
+    unit_block: 256
   blocks.{i}.attn.v:
     module: model.language_model.layers.{i}.self_attn.v_proj
     kind: linear
     optional: true
     layout: out_in
+    unit_block: 256
   blocks.{i}.attn.q_norm:
     module: model.language_model.layers.{i}.self_attn.q_norm
     kind: norm
@@ -56,6 +60,7 @@ components:
     kind: linear
     optional: true
     layout: out_in
+    unit_block: 256
   blocks.{i}.linear_attn:
     module: model.language_model.layers.{i}.linear_attn
     kind: linear_attn
@@ -142,6 +147,7 @@ components:
     module: model.visual.blocks.{i}.attn.proj
     kind: linear
     layout: out_in
+    unit_block: 64
   vision.blocks.{i}.ln2:
     module: model.visual.blocks.{i}.norm2
     kind: norm

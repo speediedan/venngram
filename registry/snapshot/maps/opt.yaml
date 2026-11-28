@@ -1,6 +1,7 @@
-# OPTForCausalLM: the seed map at component map schema 5, with each row's measured weight layout recorded by
-# venngram.maps.verification.with_layouts against facebook/opt-125m's configuration. Generated; do not edit.
-schema_version: 5
+# OPTForCausalLM: the seed map at component map schema 6, with each row's measured weight layout and attention
+# head size recorded by venngram.maps.verification.with_layouts against facebook/opt-125m's configuration.
+# A checkpoint whose head size differs is refused by the view. Generated; do not edit.
+schema_version: 6
 architecture: OPTForCausalLM
 properties:
   sandwich_norms: false
@@ -26,18 +27,22 @@ components:
     module: model.decoder.layers.{i}.self_attn.q_proj
     kind: linear
     layout: out_in
+    unit_block: 64
   blocks.{i}.attn.k:
     module: model.decoder.layers.{i}.self_attn.k_proj
     kind: linear
     layout: out_in
+    unit_block: 64
   blocks.{i}.attn.v:
     module: model.decoder.layers.{i}.self_attn.v_proj
     kind: linear
     layout: out_in
+    unit_block: 64
   blocks.{i}.attn.o:
     module: model.decoder.layers.{i}.self_attn.out_proj
     kind: linear
     layout: out_in
+    unit_block: 64
   blocks.{i}.ln2:
     module: model.decoder.layers.{i}.final_layer_norm
     kind: norm

@@ -350,11 +350,11 @@ def test_cache_only_scopes_the_calling_context_and_refuses_stores_that_cannot(tm
 
 def test_a_location_publishing_a_map_at_two_schemas_serves_each_reader_the_newest_it_reads(tmp_path, monkeypatch):
     pytest.importorskip("transformers")
-    from test_maps import tiny
+    from test_maps import tiny, without_unit_blocks
 
     from venngram.maps.verification import with_layouts
 
-    v5 = seed_doc("llama.yaml")
+    v5 = {**without_unit_blocks(seed_doc("llama.yaml")), "schema_version": 5}  # the seed map as schema 5 published it
     v6 = with_layouts(v5, tiny("LlamaForCausalLM"))
     assert (v5["schema_version"], v6["schema_version"]) == (5, 6)
     # the older document is listed first, so crawl order alone would serve it
