@@ -202,20 +202,33 @@ class TuningSupport:
             out["pins"] = True
         return out
 
-    def check_book(self, book: AddressBook, *, sets: Collection[str] | None = None) -> list[str]:
+    def check_book(self, book: AddressBook, *, sets: Collection[str] | None = None,
+                   masked: Collection[str] | None = None) -> list[str]:
         """Every way ``book`` (and each book it imports) asks for something this section does not honour.
+
+        Under ``units: grad-mask`` a unit set is judged by how it is used. A caller that names its uses says it: a set
+        in ``sets`` is used as values, so its units are refused even where the book masks it elsewhere, and a set in
+        ``masked`` is used under ``of: grad`` (a consumer's ``@rows & of:grad``), so its units are a mask even though
+        no set of the book masks it. Without either, the book's own references decide: a unit set that some set of the
+        book reads under ``of: grad`` is a mask, and any other is used as values.
 
         Args:
             book: The book.
             sets: Check only these sets (as :meth:`venngram.AddressBook.sets` names them, ``<namespace>.<set>`` for an
                 import's) and the sets they reference, so a book shared for several purposes is judged by the sets a
-                consumer uses. The book-level requirements are always checked. ``None`` checks every set.
+                consumer uses, as values unless it also names them in ``masked``. The book-level requirements are
+                always checked. ``None`` checks every set (or, with ``masked``, those sets only).
+            masked: Sets the caller uses under ``of: grad`` from outside the book; checked with what they reference,
+                and judged as gradient masks.
         """
         out: list[str] = []
-        self._check(book, book.source, out, None if sets is None else _closure(book, sets))
+        uses = None if sets is None and masked is None else (frozenset(sets or ()), frozenset(masked or ()))
+        checked = None if uses is None else _closure(book, uses[0] | uses[1])
+        self._check(book, book.source, out, checked, uses)
         return out
 
-    def _check(self, book: AddressBook, where: str, out: list[str], sets: set[str] | None) -> None:
+    def _check(self, book: AddressBook, where: str, out: list[str], sets: set[str] | None,
+               uses: tuple[frozenset[str], frozenset[str]] | None = None) -> None:
         scheme = book.requires.get("naming_scheme")
         if scheme is not None and self.naming_schemes is not None and scheme not in self.naming_schemes:
             out.append(f"{where}: it is written in `{scheme}` names; this consumer's views provide "
@@ -231,8 +244,16 @@ class TuningSupport:
             out.append(f"{where}: it pins the models it was written against ({named}), which this consumer does not "
                        "check (`pins: false`)")
         every = book.sets()
-        masked = _masked_sets(book.own_sets, every) if self.units == "grad-mask" else set()
-        for set_name, expr in book.own_sets.items():
+        own = book.own_sets
+        masked: set[str] = set()
+        valued: set[str] = set()
+        if self.units == "grad-mask":
+            masked = _reached(own, own, every, grad=True)  # what the book's own gradient parts reach
+            if uses is not None:
+                values, masks = ({n for n in u if n in own} for u in uses)
+                valued = values | _reached({n: own[n] for n in values}, own, every, grad=False)
+                masked |= masks | _reached_all(masks, own, every)
+        for set_name, expr in own.items():
             if sets is not None and set_name not in sets:
                 continue
             at = f"{where}: set `{set_name}`"
@@ -251,15 +272,17 @@ class TuningSupport:
                                f"(it tunes {sorted(self.targets)})")
                 if "units" in used and self.units == "none":
                     out.append(f"{at}: it selects units, and this consumer tunes no unit sets (`units: none`)")
-            if self.units == "grad-mask" and set_name not in masked:
-                valued = [t for t in _value_unit_terms(expr, every)]
-                if valued:
-                    out.append(f"{at}: it selects units as values (`{valued[0]}`), and this consumer applies unit sets "
+            if self.units == "grad-mask" and (set_name in valued or set_name not in masked):
+                found = _value_unit_terms(expr, every)
+                if found:
+                    out.append(f"{at}: it selects units as values (`{found[0]}`), and this consumer applies unit sets "
                                "only as gradient masks (`units: grad-mask`), under `of: grad`")
         for ns, imported in book.imports.items():
             imported_out: list[str] = []
             within = None if sets is None else {s[len(ns) + 1:] for s in sets if s.startswith(f"{ns}.")}
-            self._check(imported, imported.source, imported_out, within)
+            inner = None if uses is None else tuple(frozenset(s[len(ns) + 1:] for s in u if s.startswith(f"{ns}."))
+                                                   for u in uses)
+            self._check(imported, imported.source, imported_out, within, inner)  # type: ignore[arg-type]
             out.extend(f"import `{ns}`: {line}" for line in imported_out)
 
 
@@ -274,15 +297,24 @@ def _value_unit_terms(expr: Any, sets: Mapping[str, Any]) -> list[str]:
     return [to_string(t) for part in value for t in terms(part) if t.units is not None]
 
 
-def _masked_sets(own: Mapping[str, Any], sets: Mapping[str, Any]) -> set[str]:
-    """The book's sets that state no ``of`` of their own and that another set's gradient part references
-    (transitively): a unit set written once and masked by its users (``@heads & of:grad``), so it is judged there."""
-    out: set[str] = set()
+def _reached(users: Mapping[str, Any], own: Mapping[str, Any], sets: Mapping[str, Any], *, grad: bool) -> set[str]:
+    """The book's sets that state no ``of`` of their own and that the gradient parts (``grad``) or the value parts of
+    ``users`` reference, transitively: a unit set written once and read the way its users read it."""
     todo = []
-    for expr in own.values():
-        _, grad, refusals = _split(expr, sets)
+    for expr in users.values():
+        value, gradient, refusals = _split(expr, sets)
         if not refusals:
-            todo.extend(r for part in grad for r in references(part))
+            todo.extend(r for part in (gradient if grad else value) for r in references(part))
+    return _follow(todo, own, sets)
+
+
+def _reached_all(names: Collection[str], own: Mapping[str, Any], sets: Mapping[str, Any]) -> set[str]:
+    """The sets stating no ``of`` that ``names`` reference, transitively: what a caller's mask over them reaches."""
+    return _follow([r for n in names for r in references(own[n])], own, sets)
+
+
+def _follow(todo: list[str], own: Mapping[str, Any], sets: Mapping[str, Any]) -> set[str]:
+    out: set[str] = set()
     while todo:
         name = todo.pop()
         if name in out or name not in own or _of_values(own[name], sets)[0]:
@@ -749,12 +781,14 @@ class SupportRecord:
         who = f"`{self.name}`" if self.name else "this consumer"
         return [f"{what}: {who} declares no `{section}` section, so it offers no {section} contract"]
 
-    def check_book(self, book: AddressBook, *, sets: Collection[str] | None = None) -> list[str]:
+    def check_book(self, book: AddressBook, *, sets: Collection[str] | None = None,
+                   masked: Collection[str] | None = None) -> list[str]:
         """Every way ``book`` asks for something the ``tuning`` section does not honour (all of it, without one);
-        ``sets`` limits the check to those sets and what they reference (see :meth:`TuningSupport.check_book`)."""
+        ``sets`` limits the check to the sets a caller uses as values and ``masked`` to those it uses under ``of:
+        grad``, with what they reference (see :meth:`TuningSupport.check_book`)."""
         if self.tuning is None:
             return self._refuse_missing("tuning", book.source)
-        return self.tuning.check_book(book, sets=sets)
+        return self.tuning.check_book(book, sets=sets, masked=masked)
 
     def check_treatments(self, book: AddressBook, *, names: Collection[str] | None = None) -> list[str]:
         """Every way the book's treatments (those in ``names``, else all) ask for something the ``treatments`` section
