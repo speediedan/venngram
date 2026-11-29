@@ -75,14 +75,14 @@ def test_algebra_is_a_gradient_form_a_consumer_declares():
     assert "mask-algebra" in gradient_forms(f"{DOWN} & units:[0] & units:[1]")
     assert "mask-algebra" in gradient_forms(f"{DOWN} - ({DOWN} & units:[1])")
     assert "mask-algebra" not in gradient_forms(f"{DOWN} & units:[0] | {DOWN} & units:[1]")
-    book = AddressBook.from_mapping({"schema_version": 2, "name": "b",
+    book = AddressBook.from_mapping({"schema_version": 13, "name": "b",
                                      "sets": {"s": f"{DOWN} & units:[0] & units:[1]"}}, source="b")
     tuning = {"fields": ["role", "name", "module", "layers", "component", "leaf", "units", "of"], "targets": ["param"],
               "units": "unit-adapter"}
-    record = SupportRecord.from_mapping({"schema_version": 5, "kind": "support_record", "name": "t",
+    record = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "t",
                                          "sections": {"tuning": tuning}})
     assert any("mask-algebra" in line for line in record.check_book(book))
-    record = SupportRecord.from_mapping({"schema_version": 5, "kind": "support_record", "name": "t",
+    record = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "t",
                                          "sections": {"tuning": {**tuning, "gradients": ["mask-algebra"]}}})
     assert record.check_book(book) == []
 
@@ -113,11 +113,11 @@ def test_an_element_mask_round_trips_through_a_sidecar(tmp_path):
     raw = (tmp_path / "e.safetensors").read_bytes()
     (n,) = struct.unpack("<Q", raw[:8])
     meta = json.loads(raw[8:8 + n])["__metadata__"]
-    assert meta["venngram.schema_version"] == "2"  # a file holding an element mask is schema 2
+    assert meta["venngram.schema_version"] == "2"  # every sidecar is written at the current schema
     write_units(tmp_path / "u.safetensors", {"u": ([1], 4)})
     raw = (tmp_path / "u.safetensors").read_bytes()
     (n,) = struct.unpack("<Q", raw[:8])
-    assert json.loads(raw[8:8 + n])["__metadata__"]["venngram.schema_version"] == "1"  # and any other schema 1
+    assert json.loads(raw[8:8 + n])["__metadata__"]["venngram.schema_version"] == "2"  # a unit set too
     with pytest.raises(AddressError, match="is an element mask, not a unit set"):
         read_units(tmp_path / "e.safetensors", "m")
     with pytest.raises(AddressError, match="is a unit set, not an element mask"):
@@ -173,17 +173,15 @@ def test_element_masks_need_a_tensor_gradient_and_no_axis(masks):
         assert "element-masks" in gradient_forms(expr)
 
 
-def test_a_book_with_an_element_mask_is_a_schema_9_checkpoint_book(masks):
+def test_a_book_with_an_element_mask_is_a_checkpoint_book(masks):
     root, ref, down, _ = masks
     sets = {"d": {"component": "mlp.out", "leaf": "weight", "of": "grad", "units": elements(ref, "down")}}
     pinned = {"portability": "checkpoint", "applies_to": {"models": [{"id": "org/m", "revision": "abc"}]}}
-    book = AddressBook.from_mapping({"schema_version": 9, "name": "b", "sets": sets, **pinned}, base_dir=root)
+    book = AddressBook.from_mapping({"schema_version": 13, "name": "b", "sets": sets, **pinned}, base_dir=root)
     space, shapes = mlp_space("out_in")
     with sidecar_root(root):
         assert gradient_selections("@d", space, book.sets(), shapes=shapes)["layers.0.down.weight"].elements == down
-    with pytest.raises(AddressError, match="needs address book schema 9, not 8"):
-        AddressBook.from_mapping({"schema_version": 8, "name": "b", "sets": sets, **pinned}, base_dir=root)
     with pytest.raises(AddressError, match="so the book is `portability: checkpoint`"):
-        AddressBook.from_mapping({"schema_version": 9, "name": "b", "sets": sets}, base_dir=root)
+        AddressBook.from_mapping({"schema_version": 13, "name": "b", "sets": sets}, base_dir=root)
     inline = AddressBook.from_mapping({"sets": sets, **pinned}, base_dir=root, inline=True)
-    assert inline.schema_version == 9
+    assert inline.schema_version == 13

@@ -96,8 +96,7 @@ def from_transformer_lens(adapter: Any, architecture: str) -> ComponentMap:
 
     for top, comp in adapter.component_mapping.items():
         walk(top, comp, "")
-    # no schema-2 key (declared kinds, stacks or layer predicates) is used, so this is a schema-1 document
-    return ComponentMap(architecture=architecture, components=rows, source="transformer_lens", schema_version=1,
+    return ComponentMap(architecture=architecture, components=rows, source="transformer_lens",
                         properties={"sandwich_norms": "blocks.{i}.ln2_post" in rows})
 
 

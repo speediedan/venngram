@@ -1,3 +1,4 @@
+import hashlib
 import json
 import struct
 
@@ -5,7 +6,8 @@ import pytest
 import yaml
 
 from venngram import AddressBook, parse, to_mapping, to_string, UnitSet
-from venngram.errors import AddressError
+from venngram.errors import AddressError, OlderAddressSchemaError
+from venngram.migrate import migrate_sidecar, sidecar_version
 from venngram.units import INLINE_THRESHOLD, read_units, SidecarRef, sidecar_root, units_value, write_units
 
 SPARSE = [3, 17, 4041, 9000]
@@ -54,14 +56,32 @@ def test_a_changed_file_a_wrong_axis_and_a_missing_hash_are_refused(tmp_path):
         read_units(path, "L99")
 
 
-def _rewrite(path, key, payload: bytes, dtype: str, form: str, axis: int):
+def _rewrite(path, key, payload: bytes, dtype: str, form: str, axis: int, version: str = "2"):
     header = {key: {"dtype": dtype, "shape": [len(payload) // (4 if dtype == "I32" else 1)],
                     "data_offsets": [0, len(payload)]},
-              "__metadata__": {"venngram.schema_version": "1",
+              "__metadata__": {"venngram.schema_version": version,
                                "venngram.sets": json.dumps({key: {"form": form, "axis": axis}})}}
     raw = json.dumps(header).encode()
     raw += b" " * (-len(raw) % 8)
     path.write_bytes(struct.pack("<Q", len(raw)) + raw + payload)
+
+
+def test_an_older_sidecar_is_refused_by_name_and_its_header_migrates(tmp_path):
+    path = tmp_path / "old.safetensors"
+    _rewrite(path, "k", struct.pack("<2i", 2, 9), "I32", "indices", 16, version="1")
+    with pytest.raises(OlderAddressSchemaError, match=r"old.safetensors: this unit set sidecar is schema 1, older than "
+                                                      r"the one unit set sidecar schema this venngram reads \(2\); "
+                                                      r"bring it current with `python -m venngram.migrate "):
+        read_units(path, "k")
+    before = hashlib.sha256(path.read_bytes()).hexdigest()
+    _, after, steps = migrate_sidecar(path, write=False)
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == before and after != before  # a dry run writes nothing
+    assert migrate_sidecar(path) == (before, after, steps) and steps[0].startswith("unit set sidecar 1 -> 2")
+    assert sidecar_version(path) == 2 and read_units(path, "k", sha256=after) == ((2, 9), 16)
+    assert migrate_sidecar(path) == (after, after, [])
+    _rewrite(path, "k", struct.pack("<2i", 2, 9), "I32", "indices", 16, version="3")
+    with pytest.raises(AddressError, match="sidecar schema 3 is not one this venngram reads"):
+        read_units(path, "k")
 
 
 def test_malformed_sets_are_refused(tmp_path):
@@ -86,7 +106,7 @@ def test_a_book_resolves_sidecars_beside_it_and_keeps_the_reference(tmp_path):
     assert value[15] == {"file": "sets/chess.safetensors", "key": "L15", "sha256": value[15]["sha256"]}
     book_path = tmp_path / "chess.yaml"
     book_path.write_text(yaml.safe_dump({
-        "schema_version": 1, "name": "chess", "portability": "checkpoint",
+        "schema_version": 13, "name": "chess", "portability": "checkpoint",
         "applies_to": {"models": [{"id": "Qwen/Qwen3.5-4B", "revision": "abc123"}]},
         "sets": {"chess": {"point": "mlp.out.hook_in", "units": value}}}))
     chess = AddressBook.from_file(book_path).sets()["chess"]

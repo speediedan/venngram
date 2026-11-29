@@ -33,7 +33,7 @@ class ToyFormat:
         units = {}
         for layer, unit, _ in neurons:
             units.setdefault(layer, []).append(unit)
-        book = {"schema_version": 1, "name": "toy", "portability": "checkpoint",
+        book = {"schema_version": 13, "name": "toy", "portability": "checkpoint",
                 "applies_to": {"models": [{"id": doc["model"], "revision": revision}]},
                 "sets": {"toy": {"point": "mlp.out.hook_in", "layers": sorted(units),
                                  "units": {k: {"file": "toy.safetensors", "key": f"L{k}", "sha256": None}
@@ -179,7 +179,7 @@ def test_a_format_adapter_is_described_by_a_support_record_section(tmp_path):
 
     section = {"reads": ["toy"], "version": "0.1",
                "install": {"git": "https://github.com/someone/venngram-toy", "commit": "f" * 40}}
-    doc = {"schema_version": 2, "kind": "support_record", "name": "venngram-toy", "sections": {"formats": section}}
+    doc = {"schema_version": 9, "kind": "support_record", "name": "venngram-toy", "sections": {"formats": section}}
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "toy_support.yaml").write_text(yaml.safe_dump(doc))
     publish("local", str(tmp_path / "pub"), tmp_path / "src", documents=[("support_record", "toy_support.yaml")])

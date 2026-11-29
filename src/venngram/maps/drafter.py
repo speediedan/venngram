@@ -58,10 +58,9 @@ from torch import nn
 
 from venngram.maps.check import check_map_against_model, MapProblem
 from venngram.maps.rules import refuse_newer_rules, Rules, RULES_SCHEMA_VERSION
-from venngram.maps.schema import (BUNDLED_KINDS, component_map_for, ComponentEntry, ComponentKey, ComponentMap,
-                                  EXECUTION_SCHEMA_VERSION,
-                                  from_document, KindSpec, LAYOUT_SCHEMA_VERSION, registered_architectures,
-                                  UNIT_BLOCK_SCHEMA_VERSION, VOCABULARY)
+from venngram.maps.schema import (BUNDLED_KINDS, COMPONENT_MAP_SCHEMA_VERSION, component_map_for, ComponentEntry,
+                                  ComponentKey, ComponentMap, from_document, KindSpec, registered_architectures,
+                                  VOCABULARY)
 from venngram.sources import SourceError
 
 
@@ -364,12 +363,8 @@ def map_document(cmap: ComponentMap, provenance: Any = None) -> dict[str, Any]:
     records for the map. Both are descriptive keys: a reader that does not know them ignores them."""
     declared = {k: {"output": v.output, "sublayer": v.sublayer} for k, v in cmap.kinds.items()
                 if k not in BUNDLED_KINDS}
-    layouts = any(e.layout is not None for e in cmap.components.values())
-    blocks = any(e.unit_block is not None for e in cmap.components.values())
-    version = UNIT_BLOCK_SCHEMA_VERSION if blocks else LAYOUT_SCHEMA_VERSION if layouts else 3
-    doc: dict[str, Any] = {"schema_version": version, "architecture": cmap.architecture}
+    doc: dict[str, Any] = {"schema_version": COMPONENT_MAP_SCHEMA_VERSION, "architecture": cmap.architecture}
     if cmap.execution is not None:
-        doc["schema_version"] = EXECUTION_SCHEMA_VERSION
         doc["execution"] = cmap.execution.to_mapping()
     if provenance is not None:
         doc["provenance"] = provenance.to_mapping()
@@ -413,7 +408,8 @@ def registry_digest(rules: Sequence[DraftingRules | Rules] | None = None) -> dic
             "module_names_by_component": {k: sorted(v) for k, v in sorted(names.items())}}
 
 
-_INSTRUCTIONS = """Draft a venngram component map (YAML, schema_version 3) for the model below.
+_INSTRUCTIONS = (f"Draft a venngram component map (YAML, schema_version {COMPONENT_MAP_SCHEMA_VERSION}) for the model "
+                 "below.\n") + """\
 - `components` maps a key to {module, kind}: `blocks.{i}` is the block stack, `blocks.{i}.<component>` a part of a
   block, other keys parts outside it. `{i}` stands for the layer index in module paths.
 - Use the vocabulary's names where the part is that part; otherwise name it yourself (any lowercase dotted name).

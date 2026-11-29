@@ -5,7 +5,8 @@
 - A **document reference** `<store>:<ref>[@<revision>]:<path>[#<sha256>]` names one document anywhere: a local
   directory, a Hub model or dataset repository, or a Hub bucket. Without a pin it follows the latest snapshot.
 - The **registry** is an index over many manifests (parquet, partitioned by kind and subject). Lookup takes the best
-  verified map for an architecture and passes over documents newer than the reader understands.
+  verified map for an architecture and passes over documents of any schema other than the one the reader reads (newer
+  ones, and older ones a registry keeps for older readers).
 
 ## Manifests and stores
 

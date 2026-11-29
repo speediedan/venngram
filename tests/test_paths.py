@@ -19,7 +19,7 @@ from test_resolve import space_of
 from venngram import AddressBook, select
 from venngram.address import parse, Path, references, to_mapping, to_string, Waypoint
 from venngram.errors import AddressError, AddressUnresolvable
-from venngram.ops import check_support, op_spec_from_mapping, OpSpec, ParamSpec, read_op_specs, Support, write_op_specs
+from venngram.ops import check_support, op_spec_from_mapping, OpSpec, ParamSpec, Support, write_op_specs
 from venngram.paths import is_path, paths, RouteResolver, waypoint_kinds
 from venngram.support import SupportRecord
 
@@ -30,7 +30,7 @@ PATH = {"path": [EMBED, HEADS, "component:unembed"]}
 MODEL = {"id": "Qwen/Qwen3.5-4B", "revision": "abc123"}
 
 
-def book(sets, version=10, **top):
+def book(sets, version=13, **top):
     return AddressBook.from_mapping({"schema_version": version, "name": "b", "sets": sets, **top}, source="b",
                                     base_dir=SCHEMAS)
 
@@ -82,18 +82,16 @@ def test_a_path_is_not_a_set_of_tensors(model):
         select(PATH, space_of(model))
 
 
-def test_a_book_with_paths_is_schema_10_and_references_resolve_through_waypoints(tmp_path):
+def test_a_book_with_paths_references_resolve_through_waypoints(tmp_path):
     loaded = book({"heads": HEADS, "p": {"path": [EMBED, "@heads", "component:unembed"]}})
     assert paths("@p", loaded.sets())[0].waypoints[1].address == parse("@heads")
-    with pytest.raises(AddressError, match="are paths, which need address book schema 10, not 9"):
-        book({"p": PATH}, version=9)
     with pytest.raises(AddressError, match="references @nowhere"):
         book({"p": {"path": ["@nowhere", "component:unembed"]}})
-    assert AddressBook.from_mapping({"sets": {"p": PATH}}, inline=True).schema_version == 10
+    assert AddressBook.from_mapping({"sets": {"p": PATH}}, inline=True).schema_version == 13
     # an import's path keeps referencing its own sets, under the import's namespace
-    (tmp_path / "inner.yaml").write_text("schema_version: 10\nsets:\n  heads: {component: 'attn.*'}\n"
+    (tmp_path / "inner.yaml").write_text("schema_version: 13\nsets:\n  heads: {component: 'attn.*'}\n"
                                          "  p: {path: [component:embed, '@heads']}\n")
-    outer = AddressBook.from_mapping({"schema_version": 1, "imports": {"i": "inner.yaml"}, "sets": {"q": "@i.p"}},
+    outer = AddressBook.from_mapping({"schema_version": 13, "imports": {"i": "inner.yaml"}, "sets": {"q": "@i.p"}},
                                      base_dir=tmp_path)
     assert paths("@q", outer.sets())[0].waypoints[1].address == parse("@i.heads")
 
@@ -155,23 +153,18 @@ def test_a_consumer_declares_the_waypoint_kinds_its_route_resolver_places():
         "does not place (`routes`: ['address'])"]
     assert check_support(t, Support(ops=frozenset(), targets=frozenset({"path"}), gradient_ops=frozenset({"stop"}),
                                     routes=frozenset({"address", "anchor"}))) == []
-    record = SupportRecord.from_mapping({"schema_version": 8, "kind": "support_record", "name": "r", "sections": {
-        "steering": {"ops": [], "targets": ["path"], "gradient_ops": ["stop", "route"],
+    record = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "r", "sections": {
+        "treatments": {"ops": [], "targets": ["path"], "gradient_ops": ["stop", "route"],
                      "routes": ["address", "anchor"]}}})
     assert record.to_mapping()["schema_version"] == 9 and record.treatments.routes == {"address", "anchor"}
-    with pytest.raises(ValueError, match="`routes` needs support record schema 8, not 7"):
-        SupportRecord.from_mapping({"schema_version": 7, "kind": "support_record", "sections": {
-            "steering": {"ops": [], "routes": ["address"]}}})
 
 
-def test_a_declared_path_op_is_op_specs_schema_3():
+def test_a_declared_path_op_round_trips():
     spec = OpSpec("detour", ("none",), {"how": ParamSpec(str, choices=("a", "b"))}, (), ("path",), "none",
                   of=("grad",))
     doc = write_op_specs([spec], name="paths", description=None)
     assert doc["schema_version"] == 3 and doc["ops"][0]["params"]["how"]["choices"] == ["a", "b"]
     assert op_spec_from_mapping(doc["ops"][0]) == spec
-    with pytest.raises(ValueError, match="needs op_specs schema 3, not 2"):
-        read_op_specs({**doc, "schema_version": 2}, register=False)
 
 
 def test_a_route_resolver_is_a_protocol_a_consumer_implements():

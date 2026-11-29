@@ -20,9 +20,9 @@ A directory of venngram documents (a Hub repository, a bucket prefix, a local fo
     venngram_schema_version: 1
     requires: {venngram: ">=0.1"}
     documents:
-      - {kind: address_book, path: books/chess.yaml, schema_version: 1, sha256: ..., needs: [books/units.safetensors]}
+      - {kind: address_book, path: books/chess.yaml, schema_version: 13, sha256: ..., needs: [books/units.safetensors]}
       - {kind: units, path: books/units.safetensors, sha256: ...}
-      - {kind: address_book, path: books/steer.yaml, schema_version: 3, sha256: ...,
+      - {kind: address_book, path: books/steer.yaml, schema_version: 13, sha256: ...,
          needs: [books/chess.yaml, books/units.safetensors, patches/edit.yaml, patches/edit.safetensors]}
       - {kind: weight_patch, path: patches/edit.yaml, schema_version: 1, sha256: ..., needs: [patches/edit.safetensors]}
       - {kind: weight_delta, path: patches/edit.safetensors, sha256: ...}
@@ -33,8 +33,8 @@ version, the sha256 of its content and the files it needs (an address book's sid
 unit tables, and the weight patches its treatments name), so a store fetches exactly a document and what it
 needs, and a layout can change without breaking a reader.
 
-**Versions.** A manifest schema outside :data:`MANIFEST_WINDOW`, and a ``requires.venngram`` this version does not
-satisfy, are refused by name. A document of an unknown ``kind`` is skipped with a warning (kept in
+**Versions.** A manifest schema other than :data:`MANIFEST_SCHEMA_VERSION`, and a ``requires.venngram`` this version
+does not satisfy, are refused by name. A document of an unknown ``kind`` is skipped with a warning (kept in
 :attr:`Manifest.skipped`), so an older reader still uses the documents it understands.
 
 :func:`build_manifest` writes one for a directory: it hashes each document and finds what it needs.
@@ -57,11 +57,8 @@ from venngram.errors import StoreError
 #: The file a directory of venngram documents lists them in.
 MANIFEST_NAME = "venngram.yaml"
 
-#: The manifest schema this code writes.
+#: The manifest schema this code writes and reads.
 MANIFEST_SCHEMA_VERSION = 1
-
-#: The manifest schemas this code reads.
-MANIFEST_WINDOW = (1, 1)
 
 #: The document kinds this version knows. ``units`` is a sidecar, read through the book that names it; ``index`` is a
 #: registry index; ``rules`` holds an architecture family's verification and drafting rules
@@ -120,16 +117,15 @@ class Manifest:
         """Read a manifest, refusing a malformed one by name.
 
         Raises:
-            StoreError: If the schema is outside the window, ``requires.venngram`` is not satisfied, or an entry is
+            StoreError: If the schema is not this venngram's, ``requires.venngram`` is not satisfied, or an entry is
                 malformed, repeated, or needs a file the manifest does not list.
         """
         if not isinstance(doc, Mapping):
             raise StoreError(f"{source}: a manifest is a mapping, got {type(doc).__name__}.")
         version = doc.get("venngram_schema_version")
-        lo, hi = MANIFEST_WINDOW
-        if not isinstance(version, int) or not lo <= version <= hi:
-            raise StoreError(f"{source}: `venngram_schema_version` must be in {lo}..{hi} for this venngram "
-                             f"({__version__}), got {version!r}.")
+        if version != MANIFEST_SCHEMA_VERSION or isinstance(version, bool):
+            raise StoreError(f"{source}: `venngram_schema_version` must be {MANIFEST_SCHEMA_VERSION} for this "
+                             f"venngram ({__version__}), got {version!r}.")
         requires = doc.get("requires") or {}
         if not isinstance(requires, Mapping):
             raise StoreError(f"{source}: `requires` maps a package to a version specifier.")
@@ -414,7 +410,6 @@ __all__ = [
     "Manifest",
     "MANIFEST_NAME",
     "MANIFEST_SCHEMA_VERSION",
-    "MANIFEST_WINDOW",
     "satisfies",
     "sha256_of",
     "UnknownKindWarning",

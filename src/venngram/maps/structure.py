@@ -339,7 +339,7 @@ class MapStructure:
         layout = self.cmap.layout_of(component, loc.layer, loc.stack)
         if layout is None:
             return Refusal(f"the {self.cmap.architecture} component map records no `layout` for `{component}` "
-                           "(component map schema 5, written by `venngram.maps.verification.with_layouts`)")
+                           "(written by `venngram.maps.verification.with_layouts`)")
         return (0 if side == "out" else 1) if layout == "out_in" else (0 if side == "in" else 1)
 
     def unit_block(self, name: str) -> int | None:

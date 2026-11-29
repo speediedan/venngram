@@ -1,5 +1,6 @@
-"""Schema evolution: readers refuse a too-new document distinctly from a malformed one, and a registry lookup passes
-over documents newer than it reads while a malformed document of a readable schema still fails."""
+"""Schema evolution: each reader reads its kind's current schema only, refusing a too-new and a too-old document
+distinctly from a malformed one, and a registry lookup passes over documents of other schemas while a malformed
+document of the schema it reads still fails."""
 import warnings
 
 import pytest
@@ -9,14 +10,15 @@ pytest.importorskip("pyarrow")
 
 from test_registry import build, directory, TINY  # noqa: E402
 
-from venngram import NewerSchemaError, registry  # noqa: E402
+from venngram import NewerSchemaError, OlderSchemaError, registry  # noqa: E402
 from venngram.book import AddressBook  # noqa: E402
-from venngram.errors import AddressError  # noqa: E402
+from venngram.errors import AddressError, OlderAddressSchemaError  # noqa: E402
 from venngram.maps import component_map_for, from_document  # noqa: E402
 from venngram.maps.drafter import DraftingRules  # noqa: E402
 from venngram.maps.overlay import overlay_from_document, OVERLAY_SCHEMA_VERSION  # noqa: E402
 from venngram.maps.rules import rules_from_document  # noqa: E402
 from venngram.maps.verification import read_record, RECORD_SCHEMA_VERSION  # noqa: E402
+from venngram.ops import read_op_specs  # noqa: E402
 from venngram.support import SupportRecord  # noqa: E402
 from venngram.tables import UnitTable  # noqa: E402
 
@@ -45,6 +47,24 @@ def test_a_too_new_document_is_refused_as_newer_not_as_malformed(read, doc, kind
     assert isinstance(err.value, ValueError)  # existing `except ValueError` handlers still see it
 
 
+@pytest.mark.parametrize("read, doc, kind, current", [
+    (from_document, {**TINY, "schema_version": 6}, "component_map", 7),
+    (overlay_from_document, {**LORA, "schema_version": 4}, "component_map", OVERLAY_SCHEMA_VERSION),
+    (SupportRecord.from_mapping, {"schema_version": 8, "kind": "support_record", "sections": {}}, "support_record", 9),
+    (AddressBook.from_mapping, {"schema_version": 12, "sets": {"a": "role:adapter"}}, "address_book", 13),
+    (read_op_specs, {"schema_version": 2, "kind": "op_specs", "ops": []}, "op_specs", 3),
+])
+def test_a_too_old_document_is_refused_as_older_by_name_with_the_migrate_command(read, doc, kind, current):
+    with pytest.raises(OlderSchemaError, match=rf"is schema {doc['schema_version']}, older than the one .* schema this "
+                                               rf"venngram reads \({current}\); bring it current with "
+                                               r"`python -m venngram.migrate <file> --write`") as err:
+        read(doc)
+    assert (err.value.kind, err.value.version, err.value.current) == (kind, doc["schema_version"], current)
+    assert isinstance(err.value, ValueError) and not isinstance(err.value, NewerSchemaError)
+    assert isinstance(err.value, AddressError) == (kind == "address_book")
+    assert isinstance(err.value, OlderAddressSchemaError) == (kind == "address_book")
+
+
 @pytest.mark.parametrize("read, doc", [
     (AddressBook.from_mapping, {"schema_version": 99, "sets": {}}),
     (UnitTable.from_mapping, {"schema_version": 99, "kind": "unit_table"}),
@@ -63,7 +83,7 @@ def test_a_newer_map_is_passed_over_once_and_the_best_readable_one_served(tmp_pa
         warnings.simplefilter("ignore")  # the index build cannot mine the newer map, and says so
         registry.set_registries([build(tmp_path, [first, second])])
     rows = registry.rows("component_map", "TinyDecoder")
-    assert [r.schema_version for r in rows] == [99, 1]  # recorded on the row, so it is skipped unfetched
+    assert [r.schema_version for r in rows] == [99, 7]  # recorded on the row, so it is skipped unfetched
     with pytest.warns(registry.NewerSchemaWarning, match="schema 99 is newer than this venngram reads"):
         assert component_map_for("TinyDecoder").components["blocks.{i}"].module == "layers.{i}"
     with warnings.catch_warnings():
@@ -74,17 +94,20 @@ def test_a_newer_map_is_passed_over_once_and_the_best_readable_one_served(tmp_pa
 def test_a_row_without_a_recorded_schema_is_checked_when_loaded(tmp_path):
     import pyarrow.parquet as pq
 
-    newer = {**TINY, "schema_version": 99}
+    newer, older = {**TINY, "schema_version": 99}, {**TINY, "schema_version": 6}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         location = build(tmp_path, [directory(tmp_path / "n", {"tiny.yaml": newer}),
+                                    directory(tmp_path / "o", {"tiny.yaml": older}),
                                     directory(tmp_path / "r", {"tiny.yaml": TINY})])
     for part in (tmp_path / "idx").glob("generations/*/kind=component_map/subject=*/rows.parquet"):
         pq.write_table(pq.read_table(part).drop(["schema_version"]), part)  # an index built before the column
     registry.set_registries([location])
-    assert [r.schema_version for r in registry.rows("component_map", "TinyDecoder")] == [None, None]
-    with pytest.warns(registry.NewerSchemaWarning):
-        assert component_map_for("TinyDecoder").schema_version == 1
+    assert [r.schema_version for r in registry.rows("component_map", "TinyDecoder")] == [None, None, None]
+    with pytest.warns(registry.NewerSchemaWarning) as caught:
+        assert component_map_for("TinyDecoder").schema_version == 7
+    assert len(caught) == 1  # the newer document warns; the older one is passed over quietly
+    assert registry.passed_over_older("TinyDecoder") == [6]
 
 
 def test_a_malformed_map_of_a_readable_schema_still_fails_by_name(tmp_path):

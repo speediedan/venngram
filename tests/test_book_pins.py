@@ -27,7 +27,7 @@ LOADED = {"sae": {"release": {"sae_lens": "gemma-scope-2b-pt-res", "id": "layer_
 
 
 def pinned(requires=None, **top):
-    doc = {"schema_version": 8, "name": "b", "sets": {"sae": "module:latent_models.sae"},
+    doc = {"schema_version": 13, "name": "b", "sets": {"sae": "module:latent_models.sae"},
            "requires": PINS if requires is None else requires, **top}
     return AddressBook.from_mapping(doc, source="b")
 
@@ -102,12 +102,10 @@ def test_malformed_pins_are_refused(requires, match):
         pinned(requires)
 
 
-def test_pins_need_schema_8_and_an_inline_book_takes_it():
-    with pytest.raises(AddressError, match="needs address book schema 8, not 7: an older venngram would pass over"):
-        pinned(schema_version=7)
+def test_an_inline_book_with_pins_reads_at_the_current_schema():
     inline = AddressBook.from_mapping({"sets": {"a": "role:latent"}, "requires": {"base_model": BASE}}, inline=True)
-    assert inline.schema_version == 8
-    assert AddressBook.from_mapping({"sets": {"a": "role:latent"}}, inline=True).schema_version == 1
+    assert inline.schema_version == 13
+    assert AddressBook.from_mapping({"sets": {"a": "role:latent"}}, inline=True).schema_version == 13
 
 
 def test_a_checkpoint_book_pins_a_base_model_among_its_models():
@@ -118,9 +116,9 @@ def test_a_checkpoint_book_pins_a_base_model_among_its_models():
 
 
 def test_pins_bind_through_imports(tmp_path):
-    write(tmp_path / "sae.yaml", {"schema_version": 8, "requires": {"base_model": BASE, "latent_models": {"sae": SAE}},
+    write(tmp_path / "sae.yaml", {"schema_version": 13, "requires": {"base_model": BASE, "latent_models": {"sae": SAE}},
                                   "sets": {"sae": "module:latent_models.sae"}})
-    outer = AddressBook.from_file(write(tmp_path / "outer.yaml", {"schema_version": 1, "imports": {"s": "sae.yaml"},
+    outer = AddressBook.from_file(write(tmp_path / "outer.yaml", {"schema_version": 13, "imports": {"s": "sae.yaml"},
                                                                   "sets": {"top": "@s.sae"}}))
     assert outer.pins() == {"base_model": BASE, "latent_models": {"sae": SAE}}
     with pytest.raises(PinMismatchError) as err:
@@ -129,39 +127,37 @@ def test_pins_bind_through_imports(tmp_path):
 
 
 def test_imports_that_pin_one_model_differently_are_refused(tmp_path):
-    write(tmp_path / "a.yaml", {"schema_version": 8, "requires": {"base_model": BASE}, "sets": {"a": "role:latent"}})
-    write(tmp_path / "b.yaml", {"schema_version": 8, "requires": {"base_model": {**BASE, "revision": "0000000"}},
+    write(tmp_path / "a.yaml", {"schema_version": 13, "requires": {"base_model": BASE}, "sets": {"a": "role:latent"}})
+    write(tmp_path / "b.yaml", {"schema_version": 13, "requires": {"base_model": {**BASE, "revision": "0000000"}},
                                 "sets": {"b": "role:latent"}})
-    write(tmp_path / "c.yaml", {"schema_version": 8,
+    write(tmp_path / "c.yaml", {"schema_version": 13,
                                 "requires": {"base_model": BASE, "latent_models": {"sae": {"release": BSF["release"]}}},
                                 "sets": {"c": "role:latent"}})
     with pytest.raises(AddressError, match=r"import `a` pins the base model google/gemma-2-2b@c5ebcd4 and import `b` "
                                            r"pins google/gemma-2-2b@0000000, so no model satisfies both"):
-        AddressBook.from_file(write(tmp_path / "ab.yaml", {"schema_version": 1, "sets": {"x": "@a.a"},
+        AddressBook.from_file(write(tmp_path / "ab.yaml", {"schema_version": 13, "sets": {"x": "@a.a"},
                                                            "imports": {"a": "a.yaml", "b": "b.yaml"}}))
     with pytest.raises(AddressError, match=r"the book pins latent model `sae` as .* and import `c` as"):
-        AddressBook.from_file(write(tmp_path / "own.yaml", {"schema_version": 8, "imports": {"c": "c.yaml"},
+        AddressBook.from_file(write(tmp_path / "own.yaml", {"schema_version": 13, "imports": {"c": "c.yaml"},
                                                             "requires": PINS, "sets": {"x": "@c.c"}}))
 
 
 TUNING = {"fields": ["role", "name", "module", "layers", "component", "leaf"], "targets": ["param"], "units": "none"}
 
 
-def record(tuning, version=7):
+def record(tuning, version=9):
     return SupportRecord.from_mapping({"schema_version": version, "kind": "support_record", "name": "tuner",
                                        "sections": {"tuning": tuning}})
 
 
 def test_a_consumer_that_does_not_check_pins_refuses_a_pinned_book():
-    assert record(TUNING, version=2).check_book(pinned()) == [
+    assert record(TUNING).check_book(pinned()) == [
         "b: it pins the models it was written against (`requires.base_model`, `requires.latent_models`), which this "
         "consumer does not check (`pins: false`)"]
     checks = record({**TUNING, "pins": True})
     assert checks.check_book(pinned()) == []
-    assert checks.to_mapping()["schema_version"] == 7
+    assert checks.to_mapping()["schema_version"] == 9
     assert checks.to_mapping()["sections"]["tuning"]["pins"] is True
-    assert record(TUNING, version=2).to_mapping()["schema_version"] == 2
-    with pytest.raises(ValueError, match="`pins` needs support record schema 7, not 6"):
-        record({**TUNING, "pins": True}, version=6)
+    assert record(TUNING).to_mapping()["schema_version"] == 9
     with pytest.raises(ValueError, match="`pins` is true or false"):
         record({**TUNING, "pins": "yes"})

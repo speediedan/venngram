@@ -10,6 +10,7 @@ from test_treatment import add, CONCEPT, MODEL, read_treatment, treatment_doc
 from venngram.book import AddressBook
 from venngram.errors import AddressError
 from venngram.manifest import build_manifest
+from venngram.migrate import migrate
 from venngram.ops import (check_ops, check_support, op_cases, op_spec_from_mapping, read_op_specs, Support,
                           write_op_specs)
 from venngram.patches import read_weight_patch, tensor_sha256, weight_patch_from_mapping, write_weight_patch
@@ -43,12 +44,12 @@ def test_a_weights_op_targets_a_tensor_or_its_units_and_round_trips():
     assert (units.target_kind(treatment.book), whole.target_kind(treatment.book)) == ("param_units", "param")
     assert units.unit_doses(treatment.book) == {(13, 7): 0.0, (13, 9): 0.0} and treatment.stages == ()
     doc = treatment.to_mapping()
-    assert treatment.schema_version == 3 and "stages" not in doc and len(doc["weights"]) == 2
+    assert "stages" not in doc and len(doc["weights"]) == 2
     assert Treatment.from_mapping(doc, treatment.book).weights == treatment.weights
     composed = read_treatment(weights_doc([zero("both")]))
     assert list(composed.weights[0].unit_doses(composed.book)) == [(13, 7), (13, 9), (13, 11)]
     plain = read_treatment(treatment_doc([add("chess", {"dose": 1.0})]))
-    assert plain.schema_version == 2 and plain.weights == ()  # schema 3 only when it is needed
+    assert plain.weights == () and "weights" not in plain.to_mapping()
 
 
 @pytest.mark.parametrize("op, match", [
@@ -64,17 +65,14 @@ def test_a_misused_weights_op_is_refused_by_name(op, match):
     poles = {"values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0], "shape": [2, 4], "basis": "paper"}
     sets = {**PARAM_SETS, "grads": {"component": "mlp.out", "layers": [13], "of": "grad"}}
     doc = weights_doc([op], sets=sets, operands={"concept": CONCEPT, "poles": poles})
-    doc["book"]["schema_version"] = 2
     with pytest.raises(AddressError, match=match):
         read_treatment(doc)
 
 
-def test_a_book_treatment_with_weights_needs_book_schema_3():
+def test_a_book_treatment_reads_its_weights():
     book = {**treatment_doc([], PARAM_SETS)["book"],
             "treatments": {"off": {"model": MODEL, "weights": [zero("neurons")]}}}
-    with pytest.raises(AddressError, match="treatments \\['off'\\] have `weights`, which need address book schema 3"):
-        AddressBook.from_mapping(book)
-    loaded = AddressBook.from_mapping({**book, "schema_version": 3})
+    loaded = AddressBook.from_mapping(book)
     assert loaded.treatments["off"].weights[0].target_kind(loaded) == "param_units"
     assert loaded.treatments["off"].to_mapping()["weights"] == [zero("neurons")]
 
@@ -96,7 +94,7 @@ def test_a_delta_operand_is_a_weight_patch_applied_only_by_a_weights_op(tmp_path
                             operands={"edit": {"patch": "edit.yaml"}})
     with pytest.raises(AddressError, match="is a weight patch, which only a `weights` op applies"):
         read_treatment(in_a_stage, base_dir=tmp_path)
-    (tmp_path / "book.yaml").write_text(yaml.safe_dump({**doc["book"], "schema_version": 3,
+    (tmp_path / "book.yaml").write_text(yaml.safe_dump({**doc["book"], "schema_version": 13,
                                                          "treatments": {"edit": treatment.to_mapping()}}))
     entries = {e.path: e.kind for e in build_manifest(tmp_path, [("address_book", "book.yaml")]).documents}
     assert entries == {"book.yaml": "address_book", "edit.yaml": "weight_patch", "edit.safetensors": "weight_delta"}
@@ -149,7 +147,7 @@ def test_weight_ops_from_two_treatments_compose_when_they_commute():
     assert len(Composition((a, c), ordered=True).weights()) == 2
 
 
-def test_a_consumer_declares_parameter_targets_and_the_record_takes_schema_4():
+def test_a_consumer_declares_parameter_targets():
     treatment = read_treatment(weights_doc([zero("neurons")]))
     steering = Support(ops=frozenset({"scale"}))
     assert check_support(treatment, steering) == ["weights op 0 (`scale`): target `param_units` is not supported"]
@@ -159,17 +157,13 @@ def test_a_consumer_declares_parameter_targets_and_the_record_takes_schema_4():
     doc = record.to_mapping()
     assert doc["schema_version"] == 9 and SupportRecord.from_mapping(doc).treatments == weights
     old = {"schema_version": 4, "kind": "support_record", "sections": {"steering": doc["sections"]["treatments"]}}
-    assert SupportRecord.from_mapping(old).treatments == weights
-    with pytest.raises(ValueError, match="parameter targets \\['param_units'\\] need support record schema 4"):
-        SupportRecord.from_mapping({**old, "schema_version": 3})
+    assert SupportRecord.from_mapping(migrate(old)[0]).treatments == weights
 
 
-def test_an_op_declaring_a_parameter_target_needs_op_specs_schema_2():
+def test_an_op_declaring_a_parameter_target_round_trips():
     spec = op_spec_from_mapping({"name": "soft_zero", "targets": ["param_units"], "value": "none"})
     doc = write_op_specs([spec], name="weight-ops")
-    assert doc["schema_version"] == 2 and read_op_specs(doc, register=False) == (spec,)
-    with pytest.raises(ValueError, match="needs op_specs schema 2, not 1"):
-        read_op_specs({**doc, "schema_version": 1}, register=False)
+    assert doc["schema_version"] == 3 and read_op_specs(doc, register=False) == (spec,)
     assert op_spec_from_mapping({"name": "plain"}).targets == ("activation", "units", "features")
 
 

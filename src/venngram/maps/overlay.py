@@ -34,7 +34,7 @@ A role may contain ``{key}``: where the matched module is a keyed container (``n
 ``nn.ParameterDict``), the entry the tensor sits in. A library that keys what it adds by name (PEFT keys each adapter
 container by adapter name) then gives each entry a role of its own: ``...q_proj.lora_A.default.weight`` takes
 ``adapter:default``. Where the matched module is not a keyed container, a trailing ``:{key}`` is dropped
-(``adapter``). Templates need ``schema_version: 5``; schema 4 documents read as before.
+(``adapter``).
 
 Overlays are documents of the ``component_map`` kind, found the way base maps are: registered in this process
 (:func:`~venngram.maps.schema.register`), else the best one the configured registries index (as subject
@@ -52,16 +52,13 @@ from typing import Any
 
 from torch import nn
 
-from venngram.errors import NewerSchemaError
+from venngram.errors import NewerSchemaError, OlderSchemaError
 from venngram.resolve import leaf_matches, module_matches, segment_after
 from venngram.roles import parse_role
 
 OVERLAY_SCHEMA_VERSION = 5
-"""The overlay schema this venngram writes, and the newest it reads; it reads every version from
-:data:`OVERLAY_MIN_SCHEMA_VERSION`."""
-OVERLAY_MIN_SCHEMA_VERSION = 4
-TEMPLATE_SCHEMA_VERSION = 5
-"""The first overlay schema whose roles may carry ``{key}``."""
+"""The overlay schema this venngram writes and reads, the only one it reads (:mod:`venngram.migrate` brings an older
+overlay current)."""
 KEY_FIELD = "{key}"
 APPLIES_WHEN_KEYS = ("module_classes", "module_names")
 #: The registry subject of an overlay is its name under this prefix, so architecture lookups never see overlays.
@@ -178,13 +175,16 @@ def overlay_from_document(doc: Any, source: str = "<document>") -> OverlayMap:
     if not isinstance(doc, Mapping):
         raise ValueError(f"{source}: an overlay map document must be a mapping, got {type(doc).__name__}.")
     version = doc.get("schema_version")
-    if isinstance(version, int) and not isinstance(version, bool) and version > OVERLAY_SCHEMA_VERSION:
+    if not isinstance(version, int) or isinstance(version, bool):
+        raise ValueError(f"{source}: an overlay map states an integer `schema_version` (current: "
+                         f"{OVERLAY_SCHEMA_VERSION}), got {version!r}.")
+    if version > OVERLAY_SCHEMA_VERSION:
         raise NewerSchemaError(f"{source}: overlay map schema {version} is newer than this venngram reads "
-                               f"({OVERLAY_MIN_SCHEMA_VERSION}-{OVERLAY_SCHEMA_VERSION}); upgrade venngram.",
+                               f"({OVERLAY_SCHEMA_VERSION}); upgrade venngram.",
                                kind="component_map", version=version, newest=OVERLAY_SCHEMA_VERSION)
-    if not isinstance(version, int) or isinstance(version, bool) or version < OVERLAY_MIN_SCHEMA_VERSION:
-        raise ValueError(f"{source}: an overlay map needs schema_version {OVERLAY_MIN_SCHEMA_VERSION} or later, got "
-                         f"{version!r}.")
+    if version < OVERLAY_SCHEMA_VERSION:
+        raise OlderSchemaError(source, kind="component_map", version=version, current=OVERLAY_SCHEMA_VERSION,
+                               label="overlay map")
     name = doc.get("overlay")
     if not isinstance(name, str) or not name:
         raise ValueError(f"{source}: an overlay map names itself with a non-empty `overlay`.")
@@ -200,9 +200,6 @@ def overlay_from_document(doc: Any, source: str = "<document>") -> OverlayMap:
             raise ValueError(f"{source}: a role pattern must be a non-empty string, got {pattern!r}.")
         if not isinstance(role, str):
             raise ValueError(f"{source}: role pattern {pattern!r}: a role is a string, got {role!r}.")
-        if KEY_FIELD in role and version < TEMPLATE_SCHEMA_VERSION:
-            raise ValueError(f"{source}: role pattern {pattern!r}: `{KEY_FIELD}` needs schema_version "
-                             f"{TEMPLATE_SCHEMA_VERSION}, got {version}.")
         concrete = role[:-len(f":{KEY_FIELD}")] if role.endswith(f":{KEY_FIELD}") else role
         if "{" in concrete or "}" in concrete:
             raise ValueError(f"{source}: role pattern {pattern!r}: {role!r} may use `{KEY_FIELD}` only as its last "
@@ -232,13 +229,17 @@ def overlay_for(name: str) -> OverlayMap:
         KeyError: If no overlay of that name is registered or indexed.
         venngram.registry.RegistryError: If a registry cannot be read and was never fetched before.
     """
-    from venngram.registry import lookup_overlay, registries
+    from venngram.registry import lookup_overlay, passed_over_older, registries
 
     overlay = _OVERLAYS.get(name) or lookup_overlay(name)
     if overlay is None:
+        older = passed_over_older(f"{OVERLAY_SUBJECT_PREFIX}{name}")
+        why = (f" The registries index it only at older schemas {older}, and this venngram reads schema "
+               f"{OVERLAY_SCHEMA_VERSION} only; `python -m venngram.migrate <overlay> --write` brings one current."
+               if older else "")
         raise KeyError(f"no overlay map {name!r} registered in this process ({sorted(_OVERLAYS)}) or indexed by the "
-                       f"registries {registries()}. Register one with `venngram.maps.register`, or publish one and "
-                       "add its location to a registry.")
+                       f"registries {registries()}.{why} Register one with `venngram.maps.register`, or publish one "
+                       "and add its location to a registry.")
     return overlay
 
 
@@ -269,7 +270,6 @@ __all__ = [
     "fill_role",
     "KEY_FIELD",
     "known_overlays",
-    "OVERLAY_MIN_SCHEMA_VERSION",
     "OVERLAY_SCHEMA_VERSION",
     "OVERLAY_SUBJECT_PREFIX",
     "overlay_for",
@@ -277,5 +277,4 @@ __all__ = [
     "OverlayMap",
     "overlays_for",
     "rule_roles",
-    "TEMPLATE_SCHEMA_VERSION",
 ]

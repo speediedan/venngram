@@ -160,11 +160,11 @@ def seed_document(architecture):
 def test_the_builder_records_measured_layouts_and_a_tensor_names_its_unit_dimension(architecture, neurons):
     model = tiny(architecture)
     doc = with_layouts(seed_document(architecture), model)
-    assert doc["schema_version"] == 6 and doc["components"]["embed"]["layout"] == "in_out"
+    assert doc["schema_version"] == 7 and doc["components"]["embed"]["layout"] == "in_out"
     assert "layout" not in doc["components"]["blocks.{i}.ln1"]  # a vector has one axis, so nothing to record
     cmap = from_document(doc)
     written = map_document(cmap)
-    assert written["schema_version"] == 6 and from_document(written).components == cmap.components
+    assert written["schema_version"] == 7 and from_document(written).components == cmap.components
     layout = verify(model, cmap, order=False).check("layout")
     assert layout.status == "passed" and layout.note.endswith("layouts checked")
     structure = MapStructure(model, cmap)
@@ -196,7 +196,7 @@ def test_a_unit_dimension_is_refused_by_name_where_it_is_not_defined():
     assert "located at no component" in str(structure.unit_dim("elsewhere.weight", 2))
 
 
-def test_a_recorded_layout_is_checked_and_needs_schema_5():
+def test_a_recorded_layout_is_checked():
     model = tiny("LlamaForCausalLM")
     doc = with_layouts(seed_document("LlamaForCausalLM"), model)
     doc["components"]["blocks.{i}.mlp.out"]["layout"] = "in_out"
@@ -205,8 +205,6 @@ def test_a_recorded_layout_is_checked_and_needs_schema_5():
     assert layout.status == "failed"
     assert any("records layout in_out, its weight is out_in" in str(p) for p in layout.problems)
     assert any("no weight whose sides can be told apart" in str(p) for p in layout.problems)
-    with pytest.raises(ValueError, match="`layout` is a schema-5 key"):
-        from_document({**doc, "schema_version": 4})
     with pytest.raises(ValueError, match="one of \\['out_in', 'in_out'\\]"):
         from_document({**doc, "components": {"embed": {"module": "model.embed_tokens", "kind": "embed",
                                                        "layout": "rows"}}})
@@ -249,8 +247,6 @@ def test_head_addresses_expand_along_measured_projection_axes(architecture, axis
 def test_unit_blocks_validate_width_and_grouping_independently():
     model = tiny("LlamaForCausalLM")
     doc = with_layouts(seed_document("LlamaForCausalLM"), model)
-    with pytest.raises(ValueError, match="unit_block.*schema-6"):
-        from_document({**doc, "schema_version": 5})
     key_row = doc["components"]["blocks.{i}.attn.k"]
     for invalid in (False, 0, -2, 4.0, None):
         key_row["unit_block"] = invalid
@@ -276,13 +272,11 @@ def test_builder_can_measure_head_sizes_from_projection_widths_and_head_counts()
 
 
 @pytest.mark.parametrize("selection", [[1, 3], "-2:"])
-def test_head_qualifier_round_trips_and_requires_book_schema_11(selection):
+def test_head_qualifier_round_trips_through_a_book(selection):
     expr = parse({"component": "attn.o", "units": {"heads": selection}, "of": "grad"})
     assert parse(to_string(expr)) == parse(to_mapping(expr)) == expr
-    doc = {"schema_version": 10, "sets": {"heads": to_mapping(expr)}}
-    with pytest.raises(AddressError, match="schema 11"):
-        AddressBook.from_mapping(doc)
-    assert AddressBook.from_mapping({**doc, "schema_version": 11}).sets() == {"heads": expr}
+    doc = {"schema_version": 13, "sets": {"heads": to_mapping(expr)}}
+    assert AddressBook.from_mapping(doc).sets() == {"heads": expr}
 
 
 def test_a_recorded_head_size_this_checkpoint_does_not_share_is_refused_not_misread():

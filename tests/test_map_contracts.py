@@ -30,7 +30,7 @@ class LibraryLayer(nn.Module):
 
 
 def document():
-    return {"schema_version": 2, "architecture": "Synthetic", "components": {
+    return {"schema_version": 7, "architecture": "Synthetic", "components": {
         "trunk": {"module": "base", "kind": "linear"}, "head": {"module": "head", "kind": "linear"}}}
 
 

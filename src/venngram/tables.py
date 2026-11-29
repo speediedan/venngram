@@ -93,9 +93,8 @@ from typing import Any, TypeGuard
 from venngram.errors import AddressError, NewerAddressSchemaError
 from venngram.units import _sha256
 
-#: The unit table document schema this code writes, and the window it reads.
+#: The unit table document schema this code writes and reads.
 SCHEMA_VERSION = 1
-SCHEMA_WINDOW = (1, 1)
 #: The row sidecar schema.
 ROWS_SCHEMA_VERSION = 1
 DTYPES = ("float", "int")
@@ -228,13 +227,12 @@ class UnitTable:
             if not isinstance(doc, Mapping) or doc.get("kind") != "unit_table":
                 raise AddressError(f"{source}: an unit table is a mapping with `kind: unit_table`.")
             version = doc.get("schema_version")
-            lo, hi = SCHEMA_WINDOW
-            if isinstance(version, int) and not isinstance(version, bool) and version > hi:
+            if isinstance(version, int) and not isinstance(version, bool) and version > SCHEMA_VERSION:
                 raise NewerAddressSchemaError(f"{source}: unit table schema {version} was written by a newer "
-                                              f"venngram (this one reads {lo} to {hi}); upgrade venngram.",
-                                              kind="unit_table", version=version, newest=hi)
-            if not isinstance(version, int) or isinstance(version, bool) or not lo <= version <= hi:
-                raise AddressError(f"{source}: `schema_version` is an integer in {lo}..{hi}, got {version!r}.")
+                                              f"venngram (this one reads {SCHEMA_VERSION}); upgrade venngram.",
+                                              kind="unit_table", version=version, newest=SCHEMA_VERSION)
+            if version != SCHEMA_VERSION or isinstance(version, bool):
+                raise AddressError(f"{source}: `schema_version` is {SCHEMA_VERSION}, got {version!r}.")
             known: Sequence[str] = _TOP_KEYS
         else:
             if not isinstance(doc, Mapping):
@@ -533,6 +531,5 @@ __all__ = [
     "INLINE_THRESHOLD",
     "read_table_rows",
     "SCHEMA_VERSION",
-    "SCHEMA_WINDOW",
     "write_table_rows",
 ]

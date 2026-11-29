@@ -6,6 +6,13 @@ The canonical seed documents live in the [venngram registry on the Hub](https://
 generated copies whose exact bytes are preserved by `.gitattributes`, not the source to edit when adding an architecture or overlay. They are not package data.
 
 The ordinary suite checks every exported digest before rebuilding a local registry. It uses no Hub requests.
+
+This venngram reads one component map schema, the current one (7), while the pinned generation still publishes its
+base maps at schema 6 for the venngrams that read it. Until the registry is republished at schema 7, the base maps here
+are those documents migrated to schema 7 (`python -m venngram.migrate`: the version line changes, and the header
+comment that names it). For each, `sha256` is the digest of the file here and `source_sha256` the digest of the
+published document that `reference` cites. The overlay maps are current already and are exported unchanged. A fresh
+export from a republished generation replaces the whole directory, and has no `source_sha256`.
 Synthetic documents and module trees exercise the reusable base-map and overlay contracts in
 `tests/map_contracts.py`. The independent expectations detect missing or duplicated ownership, swapped component
 labels, extra adapter tensors and collapsed adapter keys. A small real-library sample exercises fused projections,

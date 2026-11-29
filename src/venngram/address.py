@@ -64,8 +64,7 @@ union's disjuncts may differ on it, each stating its own: the set then has a val
 :func:`venngram.resolve.split_of` separates (``(@whole & of:value) | (@rows & of:grad)``). An intersection or a
 difference whose terms disagree on it is refused when it is resolved, since it has no one thing to act on.
 ``units`` on tensors under ``of: grad`` is a gradient mask over each tensor's first axis
-(:func:`venngram.resolve.gradient_masks`), taken from each disjunct of a union and united per tensor. A book that uses
-``of`` is address book schema 2.
+(:func:`venngram.resolve.gradient_masks`), taken from each disjunct of a union and united per tensor.
 
 A **path** (``path: [...]``, mapping form only) names the routes a gradient takes between ordered **waypoints**: each
 an address (optionally with an ``anchor`` placing its token positions, :class:`venngram.graphs.Anchor`) or a selection
@@ -194,7 +193,7 @@ class LayerSet:
 
     @property
     def depth_relative(self) -> bool:
-        """Whether a position is a fraction of the depth (an address using one needs address book schema 7)."""
+        """Whether a position is a fraction of the depth."""
         return self.relative is not None
 
     def __repr__(self) -> str:

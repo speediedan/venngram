@@ -15,7 +15,7 @@ from venngram.maps import component_map_for, known_architectures, register, unre
 from venngram.maps.schema import load_component_map  # noqa: E402
 from venngram.store import LocalStore, publish, register_store  # noqa: E402
 
-TINY = {"schema_version": 1, "architecture": "TinyDecoder", "provenance": {"source": "module_tree", "version": "0.1"},
+TINY = {"schema_version": 7, "architecture": "TinyDecoder", "provenance": {"source": "module_tree", "version": "0.1"},
         "components": {"blocks.{i}": {"module": "layers.{i}", "kind": "block"},
                        "blocks.{i}.attn": {"module": "layers.{i}.attn", "kind": "attn"}}}
 
@@ -117,7 +117,7 @@ def test_a_rebuild_is_a_new_generation_and_leaves_no_stale_row(tmp_path):
 
 
 def test_checkpoint_documents_are_partitioned_by_model(tmp_path):
-    book = {"schema_version": 1, "name": "b", "portability": "checkpoint",
+    book = {"schema_version": 13, "name": "b", "portability": "checkpoint",
             "applies_to": {"models": [{"id": "Qwen/Qwen3.5-4B", "revision": "abc"}]},
             "sets": {"s": {"component": "mlp.out", "layers": [3]}}}
     location = build(tmp_path, [directory(tmp_path / "s", {}, books={"b.yaml": book})])
@@ -348,28 +348,37 @@ def test_cache_only_scopes_the_calling_context_and_refuses_stores_that_cannot(tm
     assert not cache_only_active()
 
 
-def test_a_location_publishing_a_map_at_two_schemas_serves_each_reader_the_newest_it_reads(tmp_path, monkeypatch):
-    pytest.importorskip("transformers")
-    from test_maps import tiny, without_unit_blocks
+def test_a_location_publishing_a_map_at_two_schemas_serves_the_current_one_and_passes_over_the_older(tmp_path):
+    import warnings
 
-    from venngram.maps.verification import with_layouts
-
-    v5 = {**without_unit_blocks(seed_doc("llama.yaml")), "schema_version": 5}  # the seed map as schema 5 published it
-    v6 = with_layouts(v5, tiny("LlamaForCausalLM"))
-    assert (v5["schema_version"], v6["schema_version"]) == (5, 6)
+    current = seed_doc("llama.yaml")
+    older = {**current, "schema_version": 6}  # as a registry keeps it for the venngrams that read schema 6
     # the older document is listed first, so crawl order alone would serve it
     root = tmp_path / "both"
-    for sub, doc in (("v5", v5), ("v6", v6)):
+    for sub, doc in (("v6", older), ("v7", current)):
         (root / sub).mkdir(parents=True)
         (root / sub / "llama.yaml").write_text(yaml.safe_dump(doc))
-    publish("local", str(root), root, documents=[("component_map", "v5/llama.yaml"),
-                                                  ("component_map", "v6/llama.yaml")])
-    both = f"local:{root}"
-    registry.set_registries([build(tmp_path, [both])])
-    assert [r.schema_version for r in registry.rows("component_map", "LlamaForCausalLM")] == [6, 5]
-    assert component_map_for("LlamaForCausalLM").unit_block_of("attn.o", 0) == 4
-    registry.clear_cache()
-    monkeypatch.setattr(registry, "newest_readable", lambda kind, subject="": 5)  # a reader from before schema 6
-    with pytest.warns(registry.NewerSchemaWarning, match="passed over"):
-        older = component_map_for("LlamaForCausalLM")
-    assert older.unit_block_of("attn.o", 0) is None
+    publish("local", str(root), root, documents=[("component_map", "v6/llama.yaml"),
+                                                  ("component_map", "v7/llama.yaml")])
+    registry.set_registries([build(tmp_path, [f"local:{root}"])])
+    assert [r.schema_version for r in registry.rows("component_map", "LlamaForCausalLM")] == [7, 6]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # an older row is passed over quietly: a registry keeps it on purpose
+        served = component_map_for("LlamaForCausalLM")
+    assert served.schema_version == 7 and "v7/llama.yaml" in served.source
+    assert registry.passed_over_older("LlamaForCausalLM") == []  # the current row ranks first, so none was needed
+
+
+def test_a_registry_holding_only_older_maps_serves_none_and_says_why(tmp_path):
+    only = tmp_path / "only"
+    only.mkdir()
+    (only / "llama.yaml").write_text(yaml.safe_dump({**seed_doc("llama.yaml"), "schema_version": 6}))
+    publish("local", str(only), only, documents=[("component_map", "llama.yaml")])
+    registry.set_registries([build(tmp_path, [f"local:{only}"])])
+    (row,) = registry.rows("component_map", "LlamaForCausalLM")
+    assert row.schema_version == 6 and not registry.readable(row)
+    assert registry.lookup_map("LlamaForCausalLM") is None
+    with pytest.raises(KeyError, match=r"index maps for it only at older schemas \[6\], and this venngram reads "
+                                       r"schema 7 only; `python -m venngram.migrate <map> --write`"):
+        component_map_for("LlamaForCausalLM")
+    assert registry.passed_over_older("LlamaForCausalLM") == [6]

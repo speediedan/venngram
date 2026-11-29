@@ -39,7 +39,6 @@ STEER = {"site": "mlp.out.hook_in", "ops": [{"op": "add", "target": {"set": "mlp
 
 def readout_doc(stages, *, readout=LOGIT_DIFF, operands=None):
     doc = treatment_doc(stages, SETS, operands=operands)
-    doc["book"]["schema_version"] = 2
     if readout is not None:
         doc["readout"] = readout
     return doc
@@ -100,11 +99,10 @@ def test_a_treatment_states_its_readout_and_a_stage_may_override_it():
     assert [t.weight for t in treatment.readout.terms] == [1.0, -1.0]
     assert treatment.stages[0].readout is None and treatment.stages[1].readout.terms[0].operand == "probe"
     doc = treatment.to_mapping()
-    assert treatment.schema_version == 4
     assert doc["readout"]["terms"][1] == {"reduce": "sum", "set": "foil", "tokens": "last", "weight": -1.0}
     assert Treatment.from_mapping(doc, treatment.book).readout == treatment.readout
     only_stage = read_treatment(readout_doc([{**ZERO_GRAD, "readout": LOGIT_DIFF}], readout=None))
-    assert only_stage.readout is None and only_stage.schema_version == 4
+    assert only_stage.readout is None and only_stage.stages[0].readout is not None
 
 
 @pytest.mark.parametrize("stages, readout, match", [
@@ -125,24 +123,22 @@ def test_a_misplaced_or_malformed_readout_is_refused_by_name(stages, readout, ma
         read_treatment(readout_doc(stages, readout=readout, operands={"probe": CONCEPT}))
 
 
-def test_a_gradient_stage_without_a_readout_keeps_reading_below_schema_4():
-    treatment = read_treatment(readout_doc([ZERO_GRAD], readout=None))  # the consumer's own scalar
-    assert treatment.readout is None and treatment.schema_version == 2
+def test_a_gradient_stage_needs_a_readout():
+    with pytest.raises(AddressError, match="stage 0 acts on gradients .* states the `readout` they are gradients of"):
+        read_treatment(readout_doc([ZERO_GRAD], readout=None))
 
 
-def test_a_book_treatment_with_a_readout_is_book_schema_4():
+def test_a_book_treatment_reads_its_readout():
     body = {"model": MODEL, "readout": LOGIT_DIFF, "stages": [ZERO_GRAD]}
-    book = {**readout_doc([])["book"], "schema_version": 3, "treatments": {"diff": body}}
-    with pytest.raises(AddressError, match="have `gradients` or a `readout`, which need address book schema 4"):
-        AddressBook.from_mapping(book)
-    loaded = AddressBook.from_mapping({**book, "schema_version": 4})
+    book = {**readout_doc([])["book"], "schema_version": 13, "treatments": {"diff": body}}
+    loaded = AddressBook.from_mapping(book)
     assert loaded.treatments["diff"].readout.terms[0].set == "answer"
     assert loaded.treatments["diff"].to_mapping()["readout"]["terms"][0]["reduce"] == "sum"
 
 
 def test_a_treatment_readout_refuses_execution_passes():
     body = {"model": MODEL, "readout": LOGIT_DIFF, "stages": [ZERO_GRAD]}
-    book = {"schema_version": 12, "sets": {**SETS, "answer": {**SETS["answer"], "passes": 2}},
+    book = {"schema_version": 13, "sets": {**SETS, "answer": {**SETS["answer"], "passes": 2}},
             "treatments": {"diff": body}}
     with pytest.raises(AddressError, match=r"readout term 0: set `answer` uses `passes`"):
         AddressBook.from_mapping(book)
@@ -158,6 +154,3 @@ def test_a_consumer_declares_the_reductions_it_computes():
     doc = SupportRecord(sections={"treatments": computes}).to_mapping()
     assert doc["schema_version"] == 9 and doc["sections"]["treatments"]["readouts"] == ["sum"]
     assert SupportRecord.from_mapping(doc).treatments == computes
-    old = {"schema_version": 5, "kind": "support_record", "sections": {"steering": doc["sections"]["treatments"]}}
-    with pytest.raises(ValueError, match="`readouts` needs support record schema 5, not 4"):
-        SupportRecord.from_mapping({**old, "schema_version": 4})

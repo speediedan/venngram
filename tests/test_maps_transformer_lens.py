@@ -45,7 +45,9 @@ def test_every_sampled_row_agrees_with_transformer_lens(architecture):
     if not hasattr(transformers, architecture):
         pytest.skip(f"this transformers ({transformers.__version__}) has no {architecture}")
     sampled = component_map_for(architecture).components
-    derived = from_transformer_lens(_adapter(architecture), architecture).components
+    derived_map = from_transformer_lens(_adapter(architecture), architecture)
+    assert derived_map.schema_version == 7  # a derived map is of the current schema
+    derived = derived_map.components
     mismatches = {k: (sampled[k], derived[k]) for k in set(sampled) & set(derived)
                   if (sampled[k].module, sampled[k].kind) != (derived[k].module, derived[k].kind)}
     assert not mismatches

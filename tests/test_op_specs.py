@@ -17,10 +17,12 @@ import torch
 import yaml
 from test_treatment import read_treatment, treatment_doc
 
-from venngram import NewerSchemaError
+from venngram import NewerSchemaError, OlderSchemaError
 from venngram.errors import AddressError
-from venngram.ops import (check_ops, check_support, CORE_OPS, op_cases, op_spec_from_mapping, op_spec_to_mapping,
-                          OPS, OpSpec, ParamSpec, read_op_specs, register_op, Support, write_op_specs)
+from venngram.migrate import migrate
+from venngram.ops import (check_ops, check_support, CORE_OPS, op_cases, OP_SPECS_SCHEMA_VERSION, op_spec_from_mapping,
+                          op_spec_to_mapping, OPS, OpSpec, ParamSpec, read_op_specs, register_op, Support,
+                          write_op_specs)
 from venngram.store import load, publish
 
 
@@ -72,7 +74,6 @@ def test_a_treatment_uses_it_and_a_consumer_must_honour_it():
     assert check_support(treatment, Support(ops=frozenset({"replace_with_error"}), targets=frozenset({"units"}))) == []
     assert "not supported" in check_support(treatment, Support(ops=frozenset({"replace"})))[0]
     grad = copy.deepcopy(doc)
-    grad["book"]["schema_version"] = 2
     grad["book"]["sets"]["chess"]["of"] = "grad"
     with pytest.raises(AddressError, match=r"addresses `of: grad`, and this op acts on \['value'\]"):
         read_treatment(grad)
@@ -81,7 +82,7 @@ def test_a_treatment_uses_it_and_a_consumer_must_honour_it():
 SOFT_CLIP = {"name": "soft_clip", "operand": ["none"], "params": {"bound": {"type": "float", "required": True,
                                                                              "range": [0.0, 100.0]}},
              "targets": ["activation", "units"], "value": "none", "composition": "ordered"}
-DOC = {"schema_version": 1, "kind": "op_specs", "name": "example-tensor-ops", "ops": [SOFT_CLIP]}
+DOC = {"schema_version": 3, "kind": "op_specs", "name": "example-tensor-ops", "ops": [SOFT_CLIP]}
 
 
 def test_a_published_op_validates_a_treatment_without_its_code():
@@ -106,6 +107,7 @@ def test_declarations_round_trip_through_the_writer():
                   at_least_one_of=("by",), of=("value",))
     doc = write_op_specs([spec], name="mine", description="what I registered")
     assert doc["kind"] == "op_specs" and doc["description"] == "what I registered"
+    assert doc["schema_version"] == OP_SPECS_SCHEMA_VERSION == 3  # the current schema, whatever the ops declare
     (back,) = read_op_specs(yaml.safe_load(yaml.safe_dump(doc)), register=False)
     assert back == spec and "nudge" not in OPS
     assert op_spec_from_mapping(op_spec_to_mapping(OPS["clamp"])) == OPS["clamp"]
@@ -113,6 +115,8 @@ def test_declarations_round_trip_through_the_writer():
 
 @pytest.mark.parametrize("change, error, match", [
     (lambda d: d.update(schema_version=4), NewerSchemaError, "op_specs schema 4 is newer"),
+    (lambda d: d.update(schema_version=0), OlderSchemaError, "op_specs document is schema 0, older"),
+    (lambda d: d.pop("schema_version"), ValueError, "`schema_version` is required"),
     (lambda d: d.update(kind="ops"), ValueError, "is `kind: op_specs`"),
     (lambda d: d.update(ops=[]), ValueError, "non-empty list"),
     (lambda d: d.update(extra=1), ValueError, r"unknown keys \['extra'\]"),
@@ -129,6 +133,18 @@ def test_a_malformed_or_clashing_declaration_is_refused_by_name_and_registers_no
     with pytest.raises(error, match=match):
         read_op_specs(doc)
     assert "soft_clip" not in OPS
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_an_older_declaration_is_refused_by_name_and_migrates(version):
+    old = {**copy.deepcopy(DOC), "schema_version": version}
+    with pytest.raises(OlderSchemaError, match=rf"op_specs document is schema {version}, older than the one op_specs "
+                                               r"document schema this venngram reads \(3\)") as caught:
+        read_op_specs(old, register=False)
+    assert (caught.value.kind, caught.value.version, caught.value.current) == ("op_specs", version, 3)
+    migrated, steps = migrate(old)
+    assert steps == [f"op_specs {version} -> 3: version only"] and migrated["schema_version"] == 3
+    assert read_op_specs(migrated, register=False)[0].name == "soft_clip"
 
 
 def test_a_declaration_that_differs_from_a_registered_op_is_refused():

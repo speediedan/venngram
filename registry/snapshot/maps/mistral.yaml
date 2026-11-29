@@ -1,7 +1,7 @@
-# MistralForCausalLM: the seed map at component map schema 6, with each row's measured weight layout and attention
+# MistralForCausalLM: the seed map at component map schema 7, with each row's measured weight layout and attention
 # head size recorded by venngram.maps.verification.with_layouts against mistralai/Mistral-7B-v0.1@27d67f1b5f57dc0953326b2601d68371d40ea8da's configuration.
 # A checkpoint whose head size differs is refused by the view. Generated; do not edit.
-schema_version: 6
+schema_version: 7
 architecture: MistralForCausalLM
 components:
   embed:

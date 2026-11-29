@@ -4,47 +4,58 @@ documents:
 - subject: GPT2LMHeadModel
   path: maps/gpt2.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/gpt2.yaml#005df78c7859421fe9e0a0a3e9f8109dca3c46a267b0b174363bdab4a59b38a0
-  sha256: 005df78c7859421fe9e0a0a3e9f8109dca3c46a267b0b174363bdab4a59b38a0
+  sha256: 44e0c68e3a90b2aa04d4e0640f1a9b876075cf25749b41fa034fe42f4501642f
+  source_sha256: 005df78c7859421fe9e0a0a3e9f8109dca3c46a267b0b174363bdab4a59b38a0
 - subject: Gemma2ForCausalLM
   path: maps/gemma2.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/gemma2.yaml#7e76b999843a11dbe1b32948bed9636b8118ba1e9370579a592d9645eb0a4b3a
-  sha256: 7e76b999843a11dbe1b32948bed9636b8118ba1e9370579a592d9645eb0a4b3a
+  sha256: fbd2c5b5135c93db5d069269d06d936e877a3e217240e90aadf1a6c9562ab11f
+  source_sha256: 7e76b999843a11dbe1b32948bed9636b8118ba1e9370579a592d9645eb0a4b3a
 - subject: Gemma3ForCausalLM
   path: maps/gemma3.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/gemma3.yaml#9a68da96f7437e6ad4f0b82161ce593cb6bef0fbff201f45584d2f4146f23ce2
-  sha256: 9a68da96f7437e6ad4f0b82161ce593cb6bef0fbff201f45584d2f4146f23ce2
+  sha256: 05b398e2c032c6b078f7be0cd4fb97936f53db9de928cbdb5c95f89983ed850a
+  source_sha256: 9a68da96f7437e6ad4f0b82161ce593cb6bef0fbff201f45584d2f4146f23ce2
 - subject: Gemma3ForConditionalGeneration
   path: maps/gemma3_multimodal.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/gemma3_multimodal.yaml#e62e8edec257a37df759664185f99a0b1b80a8467eadf41db9b74b7d2b3a5f27
-  sha256: e62e8edec257a37df759664185f99a0b1b80a8467eadf41db9b74b7d2b3a5f27
+  sha256: bcd43da6d55b9c797836eb7df98466629917f2b6c0997d0bd30ca68743d6151b
+  source_sha256: e62e8edec257a37df759664185f99a0b1b80a8467eadf41db9b74b7d2b3a5f27
 - subject: LlamaForCausalLM
   path: maps/llama.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/llama.yaml#0d98b51d9b4a1186f5c0dd3b7afbd7f6434e28ff26c40d9dc6d1c9b13892a779
-  sha256: 0d98b51d9b4a1186f5c0dd3b7afbd7f6434e28ff26c40d9dc6d1c9b13892a779
+  sha256: 93d95a6393bc4afaa73786746784d66f5ae3ca3d2e877bcd6119a9823dc4a0cd
+  source_sha256: 0d98b51d9b4a1186f5c0dd3b7afbd7f6434e28ff26c40d9dc6d1c9b13892a779
 - subject: MistralForCausalLM
   path: maps/mistral.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/mistral.yaml#1e48d3e603e274e8e6ea4efe19af5ab1a6d0f53109622b4c6ed73bdfa7830f5d
-  sha256: 1e48d3e603e274e8e6ea4efe19af5ab1a6d0f53109622b4c6ed73bdfa7830f5d
+  sha256: d181ea8b6ff9ff4ba4d2ce2ef7535599cf1e08804d401828335e91388f196b32
+  source_sha256: 1e48d3e603e274e8e6ea4efe19af5ab1a6d0f53109622b4c6ed73bdfa7830f5d
 - subject: OPTForCausalLM
   path: maps/opt.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/opt.yaml#06d748535e80b8619db98b56d82d5707850f92f5fd00f10bd694dae3ab1fd2c7
-  sha256: 06d748535e80b8619db98b56d82d5707850f92f5fd00f10bd694dae3ab1fd2c7
+  sha256: 4c51c3f72b4ffd6f1e4cb70629f3e64c22defb2c44ff9bfda8d7d3fdb4eeea9b
+  source_sha256: 06d748535e80b8619db98b56d82d5707850f92f5fd00f10bd694dae3ab1fd2c7
 - subject: Qwen2ForCausalLM
   path: maps/qwen2.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/qwen2.yaml#dccbd4e4b44e5b0ab738d57c73221e15f37625899b656ef43c3906639b42b103
-  sha256: dccbd4e4b44e5b0ab738d57c73221e15f37625899b656ef43c3906639b42b103
+  sha256: 7ac5050a4bae9f80a65ea4b2c4a73f45d11b610b96e3a7b0579ab13312325a60
+  source_sha256: dccbd4e4b44e5b0ab738d57c73221e15f37625899b656ef43c3906639b42b103
 - subject: Qwen3ForCausalLM
   path: maps/qwen3.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/qwen3.yaml#07b9302e26c4d9aa4a15fc99933da161c5a89adc37982816cb1c6131f35a29e3
-  sha256: 07b9302e26c4d9aa4a15fc99933da161c5a89adc37982816cb1c6131f35a29e3
+  sha256: ecad7c8142999c4af327c5bc0b1af149748d71dbb9e25cf34f59d99f14b8dc5c
+  source_sha256: 07b9302e26c4d9aa4a15fc99933da161c5a89adc37982816cb1c6131f35a29e3
 - subject: Qwen3_5ForCausalLM
   path: maps/qwen3_5_text.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/qwen3_5_text.yaml#26f24dfd46bae6e6e0c706b40fab7b42e86ad2c11158cdd393bf38cc19bd1e97
-  sha256: 26f24dfd46bae6e6e0c706b40fab7b42e86ad2c11158cdd393bf38cc19bd1e97
+  sha256: 9e0ef12e55f781dc81832d6f9b91b2160db2eb21f24d0567130285b321d19531
+  source_sha256: 26f24dfd46bae6e6e0c706b40fab7b42e86ad2c11158cdd393bf38cc19bd1e97
 - subject: Qwen3_5ForConditionalGeneration
   path: maps/qwen3_5.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:maps/v6/qwen3_5.yaml#91adbce077a02922a713f428d8b9bb085910e7ff640e3ecaab8d09310beff729
-  sha256: 91adbce077a02922a713f428d8b9bb085910e7ff640e3ecaab8d09310beff729
+  sha256: 71a3d68acc2fa33d456af952d50267f21bd6c0de4c4bf496cf4f60f3aa1c7dbf
+  source_sha256: 91adbce077a02922a713f428d8b9bb085910e7ff640e3ecaab8d09310beff729
 - subject: overlay:peft.boft
   path: overlays/peft_boft.yaml
   reference: hub-dataset:speediedan/venngram-registry@5ef5ec48ccc4d3c4e757a8d6b6d729aeb54e3455:overlays/peft_boft.yaml#8a6bfff183b936eee281a83492b4ddc2d59b48149dfe386a7b38a79e98d2846d

@@ -27,18 +27,18 @@ tighter than `|`, and parentheses group. Operators are delimited by spaces, so v
 | field | selects | example |
 | --- | --- | --- |
 | `role` | tensors by lifecycle role (`base`, `adapter[:name]`, `intervention[:name]`, `latent:<name>`, `fitted`, `artifact`) | `role:adapter` |
-| `layers` | blocks: an index, a list, a half-open slice (negatives count from the depth), `odd`, `even`; an index or slice end may be a fraction of the depth, `0.25d` (the floor of a quarter of it; book schema 7) | `layers:-4:`, `layers:8:-4`, `layers:0.25d:0.75d` |
+| `layers` | blocks: an index, a list, a half-open slice (negatives count from the depth), `odd`, `even`; an index or slice end may be a fraction of the depth, `0.25d` (the floor of a quarter of it) | `layers:-4:`, `layers:8:-4`, `layers:0.25d:0.75d` |
 | `module` | tensors under modules whose path ends with the pattern, on whole segments (`*` one segment, `**` any) | `module:q_proj`, `module:mlp.*` |
 | `leaf` | tensor-name suffixes, on whole segments | `leaf:weight` |
 | `name` | a regex over tensor names, matched in full: the only regex field, and quoted | `name:"layers\.0\..*"` |
 | `component`, `stack` | architecture-neutral components and block stacks (need a vocabulary structure provider) | `component:attn.q` |
 | `point` | an activation site (steering), not tensors | `point:resid_post` |
-| `passes` | a one-based pass through a weight layer at a mapped activation site (book schema 12) | `passes:3` |
+| `passes` | a one-based pass through a weight layer at a mapped activation site | `passes:3` |
 | `features`, `subspace`, `space` | latent feature spaces, named bases, linear maps a site is read through | `features:sae` |
-| `units` | indices along a target's unit axis (neurons, features); on a tensor's gradient, an element mask instead: `{elements: {file, key, sha256}}`, a sidecar bitmask of the tensor's exact shape (book schema 9, checkpoint books only) | `units:[431, 1007]` |
-| `of` | `grad` acts on the gradient of what the rest selects (never filters; book schema 2); with `units` on tensors, a gradient mask, and masks combine exactly as their sets do (union, intersection, difference) along one dimension or element by element; a union's disjuncts may differ (`split_of` gives the value and gradient parts) | `of:grad` |
-| `axis` | which dimension of a gradient the term's `units` index: `unit` (the component's unit axis, from the map's layout) or a physical dimension; unset, the first dimension (book schema 6; resolve with `gradient_selections`) | `axis:unit` |
-| `path` | routes between ordered waypoints (addresses, optionally anchored to tokens, or `{graph, nodes}`), acted on by a treatment's `stop` or `route` gradient op and placed by the consumer's route resolver (mapping form only; book schema 10; `venngram.paths`) | `{path: ["component:embed", "@heads", "component:unembed"]}` |
+| `units` | indices along a target's unit axis (neurons, features); on a tensor's gradient, an element mask instead: `{elements: {file, key, sha256}}`, a sidecar bitmask of the tensor's exact shape (checkpoint books only) | `units:[431, 1007]` |
+| `of` | `grad` acts on the gradient of what the rest selects (never filters); with `units` on tensors, a gradient mask, and masks combine exactly as their sets do (union, intersection, difference) along one dimension or element by element; a union's disjuncts may differ (`split_of` gives the value and gradient parts) | `of:grad` |
+| `axis` | which dimension of a gradient the term's `units` index: `unit` (the component's unit axis, from the map's layout) or a physical dimension; unset, the first dimension (resolve with `gradient_selections`) | `axis:unit` |
+| `path` | routes between ordered waypoints (addresses, optionally anchored to tokens, or `{graph, nodes}`), acted on by a treatment's `stop` or `route` gradient op and placed by the consumer's route resolver (mapping form only; `venngram.paths`) | `{path: ["component:embed", "@heads", "component:unembed"]}` |
 
 Examples, on a four-block model with a LoRA pair under each block's `q_proj`:
 
@@ -58,7 +58,7 @@ members. `{"role": "adapter", "exclude": "@top"}` is `role:adapter - @top`.
 ## Address books: define sets once
 
 ```yaml
-schema_version: 1
+schema_version: 13
 name: qwen3-tuning-sets
 portability: family          # family: roles, layers, modules, components; checkpoint: units of one model revision
 applies_to: {architectures: [Qwen3ForCausalLM]}
@@ -75,7 +75,7 @@ sets:
   declares it: `requires: {naming_scheme: tl}`. A consumer calls `book.check_requires(naming_scheme=...)` with its
   view's scheme, and a mismatched book is refused by name instead of matching the wrong tensors. Books of `role`,
   `layers` and `component` sets are vocabulary-neutral and declare none.
-- A book that names latent models pins what they were trained against in `requires` (schema 8): `base_model: {id,
+- A book that names latent models pins what they were trained against in `requires`: `base_model: {id,
   revision}` and, per latent model, its dictionary `release` (`{sae_lens: <release>, id: <id>}` or `{hub: <repo>,
   revision: <rev>}`) and the exact `frames` versions its units are read in. A consumer calls
   `book.check_pins(base_model=..., latent_models=...)` with what it loaded, and a mismatch is refused naming each entry.
@@ -113,7 +113,7 @@ select("@rest", space, book.sets())            # with an AddressBook's sets
 
 ## Looped models
 
-Resolve `point:state.active & layers:12 & passes:3` with `cmap.execution.resolve(...)` on a verified schema 7 map.
+Resolve `point:state.active & layers:12 & passes:3` with `cmap.execution.resolve(...)` on a verified map.
 `layers` still identifies a weight layer. `passes` chooses one forward visit. With `passes` omitted, a point resolves
 to every call it has on the selected layers. Shared weights use the usual parameter address, such as
 `component:attn.q & layers:12`. Freeze or thaw the weight once even when it serves several passes.

@@ -94,13 +94,9 @@ import yaml
 from venngram.address import OF
 from venngram.paths import paths, WAYPOINT_KINDS, waypoint_kinds
 
-#: The ``op_specs`` document schemas this code reads.
-OP_SPECS_WINDOW = (1, 3)
-
-#: The first ``op_specs`` schema whose declarations may name a parameter target or a ``delta`` operand.
-PARAM_OP_SPECS_SCHEMA = 2
-#: The first ``op_specs`` schema whose declarations may name a path target or a parameter's ``choices``.
-PATH_OP_SPECS_SCHEMA = 3
+#: The ``op_specs`` schema this venngram writes and reads, the only one it reads (:mod:`venngram.migrate` brings an
+#: older document current).
+OP_SPECS_SCHEMA_VERSION = 3
 
 OPERAND_KINDS = ("none", "vector", "pair", "subspace", "delta")
 #: What an op may act on at a site: the whole activation, a set's units, a latent space's features.
@@ -420,21 +416,10 @@ def op_spec_to_mapping(spec: OpSpec) -> dict[str, Any]:
             "composition": spec.composition, "at_least_one_of": list(spec.at_least_one_of), "of": list(spec.of)}
 
 
-def _needs_param_schema(spec: OpSpec) -> bool:
-    return bool(set(spec.targets) & set(PARAM_TARGETS)) or "delta" in spec.operand
-
-
-def _needs_path_schema(spec: OpSpec) -> bool:
-    return bool(set(spec.targets) & set(PATH_TARGETS)) or any(p.choices is not None for p in spec.params.values())
-
-
 def write_op_specs(specs: Sequence[OpSpec], *, name: str, description: str | None = None) -> dict[str, Any]:
-    """An ``op_specs`` document declaring ``specs``, for a consumer to publish the ops it registered: schema 1, 2 when a
-    declaration names a parameter target or a ``delta`` operand, or 3 when one names a path target or a parameter's
-    ``choices``."""
-    version = PATH_OP_SPECS_SCHEMA if any(_needs_path_schema(s) for s in specs) else \
-        PARAM_OP_SPECS_SCHEMA if any(_needs_param_schema(s) for s in specs) else 1
-    doc: dict[str, Any] = {"schema_version": version, "kind": "op_specs", "name": name}
+    """An ``op_specs`` document declaring ``specs``, for a consumer to publish the ops it registered, of the current
+    schema (:data:`OP_SPECS_SCHEMA_VERSION`)."""
+    doc: dict[str, Any] = {"schema_version": OP_SPECS_SCHEMA_VERSION, "kind": "op_specs", "name": name}
     if description is not None:
         doc["description"] = description
     doc["ops"] = [op_spec_to_mapping(s) for s in specs]
@@ -447,7 +432,7 @@ def read_op_specs(doc: Any, *, source: str = "<inline>", register: bool = True) 
 
     .. code-block:: yaml
 
-        schema_version: 1
+        schema_version: 3
         kind: op_specs
         name: example-tensor-ops
         ops:
@@ -462,20 +447,24 @@ def read_op_specs(doc: Any, *, source: str = "<inline>", register: bool = True) 
     no-op, so a document can be read more than once.
 
     Raises:
-        NewerSchemaError: If the document's schema is newer than this venngram reads.
+        OlderSchemaError: If the document is of an older schema (:mod:`venngram.migrate` brings it current).
+        NewerSchemaError: If it is of a newer schema than this venngram reads.
         ValueError: If it is malformed, redeclares a core op, or declares an op already registered differently (by
             name, as :func:`register_op` refuses).
     """
-    from venngram.errors import NewerSchemaError
+    from venngram.errors import NewerSchemaError, OlderSchemaError
 
     if not isinstance(doc, Mapping) or doc.get("kind") != "op_specs":
         raise ValueError(f"{source}: an op declaration document is `kind: op_specs`.")
-    version, (lo, hi) = doc.get("schema_version"), OP_SPECS_WINDOW
-    if isinstance(version, int) and not isinstance(version, bool) and version > hi:
-        raise NewerSchemaError(f"{source}: op_specs schema {version} is newer than this venngram reads ({lo} to "
-                               f"{hi}); upgrade venngram.", kind="op_specs", version=version, newest=hi)
-    if not isinstance(version, int) or isinstance(version, bool) or version < lo:
-        raise ValueError(f"{source}: this venngram reads op_specs schemas {lo} to {hi}, got {version!r}.")
+    version, current = doc.get("schema_version"), OP_SPECS_SCHEMA_VERSION
+    if not isinstance(version, int) or isinstance(version, bool):
+        raise ValueError(f"{source}: `schema_version` is required and is an integer (currently {current}), got "
+                         f"{version!r}.")
+    if version > current:
+        raise NewerSchemaError(f"{source}: op_specs schema {version} is newer than this venngram reads ({current}); "
+                               "upgrade venngram.", kind="op_specs", version=version, newest=current)
+    if version < current:
+        raise OlderSchemaError(source, kind="op_specs", version=version, current=current, label="op_specs document")
     unknown = sorted(set(doc) - {"schema_version", "kind", "name", "description", "ops"})
     if unknown:
         raise ValueError(f"{source}: unknown keys {unknown}.")
@@ -485,14 +474,6 @@ def read_op_specs(doc: Any, *, source: str = "<inline>", register: bool = True) 
     specs = tuple(op_spec_from_mapping(r, source=source) for r in raw)
     seen: set[str] = set()
     for spec in specs:
-        if version < PARAM_OP_SPECS_SCHEMA and _needs_param_schema(spec):
-            raise ValueError(f"{source}: op `{spec.name}` names a parameter target or a `delta` operand, which needs "
-                             f"op_specs schema {PARAM_OP_SPECS_SCHEMA}, not {version}: an older venngram would refuse "
-                             "it by name rather than pass over it.")
-        if version < PATH_OP_SPECS_SCHEMA and _needs_path_schema(spec):
-            raise ValueError(f"{source}: op `{spec.name}` names a path target or a parameter's `choices`, which needs "
-                             f"op_specs schema {PATH_OP_SPECS_SCHEMA}, not {version}: an older venngram would refuse "
-                             "it by name rather than pass over it.")
         if spec.name in seen:
             raise ValueError(f"{source}: declares `{spec.name}` twice.")
         seen.add(spec.name)
@@ -554,14 +535,12 @@ def check_ops(evaluate: Callable[[OpCase], Mapping[str, Sequence[float]]], *, op
 class Support:
     """What a consumer honours. ``sites`` is a set of site names, or a predicate over them; ``None`` fields mean any.
 
-    A consumer may publish its record as a ``support_record`` document (:meth:`from_mapping`), so a treatment can be
-    checked against it without the consumer installed:
+    A consumer publishes it as the ``treatments`` section of its ``support_record`` document
+    (:class:`venngram.support.SupportRecord`), so a treatment can be checked against it without the consumer installed;
+    :meth:`from_mapping` reads that section:
 
     .. code-block:: yaml
 
-        schema_version: 1
-        kind: support_record
-        name: example-steerer
         ops: [add, scale]
         targets: [units]                  # default: every activation target
         tokens: [all, prompt]             # default: [all]
@@ -571,13 +550,11 @@ class Support:
         bases: [unfolded]                 # default: any
 
     ``of`` lists what its ops may act on: ``value`` (default) and, for a consumer that acts on the backward pass,
-    ``grad`` (a target set with ``of: grad``). It is declared in the ``treatments`` section (``steering`` before schema
-    9) of a schema 3 record.
-    A parameter target (``param``, ``param_units``: a treatment's ``weights`` section) is declared in ``targets`` of a
-    schema 4 record's ``treatments`` section. ``gradient_ops`` lists the ops it applies to parameter gradients (a
+    ``grad`` (a target set with ``of: grad``). A parameter target (``param``, ``param_units``: a treatment's
+    ``weights`` section) is declared in ``targets``. ``gradient_ops`` lists the ops it applies to parameter gradients (a
     treatment's ``gradients`` section, on targets it declares), and ``readouts`` the reductions it computes a readout
-    with (:mod:`venngram.readouts`), in a schema 5 record; none of either by default. ``routes`` lists the path
-    waypoint kinds its route resolver places (:mod:`venngram.paths`), in a schema 8 record; none by default.
+    with (:mod:`venngram.readouts`); none of either by default. ``routes`` lists the path waypoint kinds its route
+    resolver places (:mod:`venngram.paths`); none by default.
     """
 
     ops: frozenset[str]
@@ -604,19 +581,23 @@ class Support:
 
     @classmethod
     def from_mapping(cls, doc: Any, *, source: str = "<inline>") -> "Support":
-        """Read a ``support_record`` document, refusing a malformed one by name.
+        """Read the ``treatments`` section of a support record, refusing a malformed one by name (a whole
+        ``support_record`` document is read by :meth:`venngram.support.SupportRecord.from_mapping`).
 
         Raises:
-            ValueError: If the document is not a schema 1 ``support_record``, has unknown keys, or names a target,
-                token scope or value source venngram does not define.
+            ValueError: If the section is not a mapping, has unknown keys, or names a target, token scope or value
+                source venngram does not define.
         """
-        if not isinstance(doc, Mapping) or doc.get("kind") != "support_record" or doc.get("schema_version") != 1:
-            raise ValueError(f"{source}: a support record is `kind: support_record`, `schema_version: 1`.")
-        unknown = set(doc) - {"schema_version", "kind", "name", "ops", *_SUPPORT_FIELDS}
+        if not isinstance(doc, Mapping):
+            raise ValueError(f"{source}: a `treatments` section is a mapping, got {type(doc).__name__}.")
+        if "kind" in doc or "schema_version" in doc:
+            raise ValueError(f"{source}: this is a whole document, not a `treatments` section; read a "
+                             "`kind: support_record` document with `venngram.support.SupportRecord.from_mapping`.")
+        unknown = set(doc) - {"name", "ops", *_SUPPORT_FIELDS}
         if unknown:
-            raise ValueError(f"{source}: unknown support record keys {sorted(unknown)}.")
+            raise ValueError(f"{source}: unknown `treatments` section keys {sorted(unknown)}.")
         if "ops" not in doc:
-            raise ValueError(f"{source}: a support record lists the `ops` its consumer honours.")
+            raise ValueError(f"{source}: a `treatments` section lists the `ops` its consumer honours.")
         fields: dict[str, Any] = {}
         for key in ("ops", *_SUPPORT_FIELDS):
             if key not in doc:
@@ -632,12 +613,6 @@ class Support:
             fields[key] = frozenset(raw)
         name = doc.get("name")
         return cls(**fields, name=str(name) if name is not None else None)
-
-    @classmethod
-    def from_file(cls, path: Any) -> "Support":
-        """Read a ``support_record`` document from YAML (loading runs no code)."""
-        with open(path, encoding="utf-8") as fh:
-            return cls.from_mapping(yaml.safe_load(fh), source=str(path))
 
 
 #: Support record fields beyond ``ops``, with the names each may take (``None``: any name).
@@ -732,11 +707,9 @@ __all__ = [
     "op_cases",
     "op_spec_from_mapping",
     "op_spec_to_mapping",
-    "OP_SPECS_WINDOW",
+    "OP_SPECS_SCHEMA_VERSION",
     "OpCase",
     "OpSpec",
-    "PARAM_OP_SPECS_SCHEMA",
-    "PATH_OP_SPECS_SCHEMA",
     "PATH_TARGETS",
     "PARAM_TARGETS",
     "ParamSpec",
