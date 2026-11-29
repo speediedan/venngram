@@ -3,8 +3,8 @@
 ## What venngram is
 
 **venngram is a set-algebraic protocol for model addressing.** It is a shared, data-only protocol for saying *which
-parts of a model you mean* (tensors, activation sites, and units inside either: neurons, latent features, attention heads, featurizer
-blocks, subspaces) and, optionally, *what to do to them*. Any tool can read it, and no tool owns it.
+parts of a model you mean* (tensors, activation sites, and units inside either: neurons, latent features, attention
+heads, featurizer blocks, subspaces) and, optionally, *what to do to them*. Any tool can read it, and no tool owns it.
 
 **The idea in one paragraph.** An **address** names a slice of a model, and addresses combine with set algebra (`&`,
 `|`, `-`). An **address book** gives addresses names and may say what to do to them (**treatments**), together with
