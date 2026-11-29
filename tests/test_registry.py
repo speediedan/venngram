@@ -365,7 +365,7 @@ def test_a_location_publishing_a_map_at_two_schemas_serves_the_current_one_and_p
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # an older row is passed over quietly: a registry keeps it on purpose
         served = component_map_for("LlamaForCausalLM")
-    assert served.schema_version == 7 and "v7/llama.yaml" in served.source
+    assert served.schema_version == 7 and Path(served.source).parts[-2:] == ("v7", "llama.yaml")
     assert registry.passed_over_older("LlamaForCausalLM") == []  # the current row ranks first, so none was needed
 
 
