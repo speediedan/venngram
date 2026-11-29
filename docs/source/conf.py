@@ -76,7 +76,11 @@ html_theme_options = {
     "secondary_sidebar_items": ["page-toc", "sourcelink"],
     "footer_start": ["copyright"],
     "footer_end": ["sphinx-version", "theme-version"],
+    # the compact mark in the header; the landing page shows the full logo, with its operator symbols
+    "logo": {"image_light": "_static/logo/venngram-mark-light.svg", "image_dark": "_static/logo/venngram-mark-dark.svg",
+             "text": "venngram", "alt_text": "venngram"},
 }
+html_favicon = "_static/logo/venngram-icon.svg"
 html_sidebars = {"**": ["sidebar-nav-full"]}
 html_context = {"github_user": "speediedan", "github_repo": "venngram", "github_version": "main",
                 "doc_path": "docs/source"}
@@ -107,13 +111,25 @@ def _write_if_changed(path: Path, text: str) -> None:
 DOCS_URL = re.compile(r"\]\(https://venngram\.readthedocs\.io/en/latest/([\w-]+)\.html(#[\w-]+)?\)")
 
 
+#: A README image with a dark variant: ``<picture>``, one dark ``<source>``, then the light ``<img>``.
+PICTURE = re.compile(r'<picture>\s*<source media="\(prefers-color-scheme: dark\)" srcset="(?P<dark>[^"]+)">\s*'
+                     r'<img alt="(?P<alt>[^"]*)" src="(?P<light>[^"]+)" width="(?P<width>\d+)">\s*</picture>')
+
+
 def _readme() -> None:
-    """The README is the landing page: copied for the index, with links into these docs made links to their pages and
-    other relative links made absolute."""
+    """The README is the landing page: copied for the index, with links into these docs made links to their pages,
+    images pointed at the docs' own copies, and other relative links made absolute."""
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     text = re.sub(r"\]\((?!https?://|#)([^)]+)\)", lambda m: f"]({REPO}/blob/main/{m.group(1)})", text)
     # the API reference is the one page written in reStructuredText
     text = DOCS_URL.sub(lambda m: f"]({m.group(1)}.{'rst' if m.group(1) == 'api' else 'md'}{m.group(2) or ''})", text)
+    # images the README shows from docs/source/_static (the logo, diagrams) are served from the docs' own _static, and
+    # the landing page shows the full logo where the README shows the compact mark
+    text = re.sub(r'(src|srcset)="docs/source/_static/', r'\1="_static/', text)
+    text = text.replace("_static/logo/venngram-mark-", "_static/logo/venngram-logo-")
+    # a <picture> follows the reader's system color scheme; the docs follow their own theme switcher instead
+    text = PICTURE.sub(lambda m: f'<img class="only-light" alt="{m["alt"]}" src="{m["light"]}" width="{m["width"]}">'
+                       f'<img class="only-dark" alt="{m["alt"]}" src="{m["dark"]}" width="{m["width"]}">', text)
     _write_if_changed(GENERATED / "README.md", text)
 
 

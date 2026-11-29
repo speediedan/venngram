@@ -1,3 +1,10 @@
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/source/_static/logo/venngram-mark-dark.svg">
+  <img alt="venngram" src="docs/source/_static/logo/venngram-mark-light.svg" width="160">
+</picture>
+</p>
+
 # venngram
 
 **A set-algebraic protocol for model addressing.** venngram is one shared, data-only way to say which parts of a
@@ -54,6 +61,13 @@ models with.
 
 ## Usage
 
+One set of documents is read by every tool, and each resolves the addresses through a view of the model:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/source/_static/diagrams/one-book-every-tool-dark.svg">
+  <img alt="One address book is read by every consumer; each resolves its addresses through a tunable view of the model." src="docs/source/_static/diagrams/one-book-every-tool-light.svg" width="760">
+</picture>
+
 **A model's view in one call.** `view(model)` composes the model's view from published data: the base map of its
 architecture (found from the model's class) and the overlay map of each library whose modules it carries (PEFT's LoRA
 layers, a spliced SAE or transcoder, a steering module). Neither the architecture nor the library needs code.
@@ -64,6 +78,11 @@ from venngram import ParamSpace, select, view
 v = view(model)   # a Qwen3, Llama, OPT, Gemma ... model, with or without PEFT LoRA adapters
 space = ParamSpace([n for n, _ in model.named_parameters()], roles=v.roles(), structure=v.structure())
 ```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/source/_static/diagrams/address-resolution-dark.svg">
+  <img alt="Each term of an address resolves through the structure provider, and set algebra combines the results." src="docs/source/_static/diagrams/address-resolution-light.svg" width="760">
+</picture>
 
 **An address** names a slice by fields that intersect (`role`, `layers`, `component`, `units`, ...), and addresses
 combine with set algebra. Every tensor now has a role (base, adapter, ...), a layer and an architecture-neutral

@@ -13,6 +13,26 @@ A finding is something a measurement or an attribution produced, and venngram gi
 
 A treatment may also carry free-form `metadata` (notes, examples), which venngram carries and never reads.
 
+```{figure} _static/diagrams/findings-sources-light.svg
+:figclass: only-light
+:width: 100%
+:alt: A measurement produces a unit table, keyed by layer and unit, that a treatment reads values from; an attribution graph is pruned into a graph subset whose anchored feature nodes a treatment targets; the book checks both when it loads, and the consumer applies them.
+
+Where a treatment's values and targets come from. A unit table answers “how much, for each unit”, and a graph subset
+answers “which features, where in the prompt”. A graph node is placed in the new prompt by its anchor (absolute, from
+the end, a token match, or every position).
+```
+
+```{figure} _static/diagrams/findings-sources-dark.svg
+:figclass: only-dark
+:width: 100%
+:alt: A measurement produces a unit table, keyed by layer and unit, that a treatment reads values from; an attribution graph is pruned into a graph subset whose anchored feature nodes a treatment targets; the book checks both when it loads, and the consumer applies them.
+
+Where a treatment's values and targets come from. A unit table answers “how much, for each unit”, and a graph subset
+answers “which features, where in the prompt”. A graph node is placed in the new prompt by its anchor (absolute, from
+the end, a token match, or every position).
+```
+
 ## How they relate
 
 - **Tables feed values, graphs feed targets.** A unit table answers "how much, for each unit", and a graph subset

@@ -15,6 +15,28 @@
 - `venngram.view(model)` composes the base map and the detected overlays into a **MappedView**, an implementation of
   the **TunableView** protocol, which maps a consumer's logical names to physical parameters with a role for each.
 
+```{figure} _static/diagrams/maps-and-view-light.svg
+:figclass: only-light
+:width: 100%
+:alt: venngram.view combines the model's base map and the overlay maps detected on the loaded model into a MappedView that gives consumers logical names and roles; separately, verification checks a base map against rules and writes a verification record.
+
+Maps describe architectures, and the view binds a model. The view maps a consumer's logical names to physical tensors,
+with a lifecycle role for each (`base`, `adapter`, `intervention`, `latent`, `fitted`, `artifact`). Measured map data
+(weight layouts, attention head sizes, an execution timeline for looped models) is checked against the loaded model
+where it can differ between checkpoints.
+```
+
+```{figure} _static/diagrams/maps-and-view-dark.svg
+:figclass: only-dark
+:width: 100%
+:alt: venngram.view combines the model's base map and the overlay maps detected on the loaded model into a MappedView that gives consumers logical names and roles; separately, verification checks a base map against rules and writes a verification record.
+
+Maps describe architectures, and the view binds a model. The view maps a consumer's logical names to physical tensors,
+with a lifecycle role for each (`base`, `adapter`, `intervention`, `latent`, `fitted`, `artifact`). Measured map data
+(weight layouts, attention head sizes, an execution timeline for looped models) is checked against the loaded model
+where it can differ between checkpoints.
+```
+
 ## Maps: base and overlay
 
 `venngram.maps` reads maps, in two shapes. A **base map** (a component map) is one YAML document per architecture
