@@ -88,7 +88,8 @@ templates_path = ["_templates"]
 copybutton_prompt_text = r">>> |\.\.\. |\$ "
 copybutton_prompt_is_regexp = True
 copybutton_only_copy_prompt_lines = True
-exclude_patterns = ["_build"]
+# the README copy is the index page's content, included there, not a page of its own
+exclude_patterns = ["_build", "generated/README.md"]
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 master_doc = "index"
 
@@ -101,10 +102,18 @@ def _write_if_changed(path: Path, text: str) -> None:
         path.write_text(text, encoding="utf-8")
 
 
+#: The README links to these docs by their published URL; on the docs' own landing page those links become links to
+#: the pages, so they stay within the version being read.
+DOCS_URL = re.compile(r"\]\(https://venngram\.readthedocs\.io/en/latest/([\w-]+)\.html(#[\w-]+)?\)")
+
+
 def _readme() -> None:
-    """The README is the guide: copied for the index with links outside the docs made absolute."""
+    """The README is the landing page: copied for the index, with links into these docs made links to their pages and
+    other relative links made absolute."""
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     text = re.sub(r"\]\((?!https?://|#)([^)]+)\)", lambda m: f"]({REPO}/blob/main/{m.group(1)})", text)
+    # the API reference is the one page written in reStructuredText
+    text = DOCS_URL.sub(lambda m: f"]({m.group(1)}.{'rst' if m.group(1) == 'api' else 'md'}{m.group(2) or ''})", text)
     _write_if_changed(GENERATED / "README.md", text)
 
 
