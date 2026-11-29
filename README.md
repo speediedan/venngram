@@ -1,17 +1,25 @@
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/logo/venngram-mark-dark.svg">
-  <img alt="venngram" src="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/logo/venngram-mark-light.svg" width="160">
+  <img alt="venngram" src="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/logo/venngram-mark-light.svg" width="220">
 </picture>
 </p>
 
 # venngram
 
-**A set-algebraic protocol for model addressing.** venngram is one shared, data-only way to say which parts of a
-model you mean (tensors for tuning, activation sites for steering and capture, and units inside either: neurons, latent
-features, attention heads, featurizer blocks, subspaces) and, optionally, what to do to them. You name a slice once,
-combine slices with set algebra (`&`, `|`, `-`), and share them as versioned documents that any tool can read and no
-tool owns. venngram declares, validates and resolves; the tool that reads a document does the work.
+<h3>A set-algebraic protocol for model addressing</h3>
+
+venngram is a cross-architecture, data-only way to share precisely which parts of a model you mean and what to do to
+them.
+
+An address can name:
+
+- tensors and activation sites;
+- units inside either: neurons, latent features, attention heads, featurizer blocks and subspaces.
+
+Name a slice once and combine slices with set algebra (`&`, `|`, `-`). One address selects the same parts on every
+mapped architecture. Share it as a versioned document that any tool can read and no tool owns. venngram declares,
+validates and resolves. The tool that reads a document does the work.
 
 **The name** joins *Venn*, for the set algebra (unions, intersections, differences, overlapping regions), and *engram*,
 neuroscience's term for the physical trace of a memory or function in the brain. A venngram is a set-algebraic

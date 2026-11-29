@@ -30,3 +30,8 @@
         max-width: 17rem;
     }
 }
+
+/* a taller header than the theme's 4rem, so the logo it holds (the header's height less its padding) is larger */
+:root {
+    --pst-header-height: 4.75rem;
+}
