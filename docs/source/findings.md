@@ -13,6 +13,8 @@ A finding is something a measurement or an attribution produced, and venngram gi
 
 A treatment may also carry free-form `metadata` (notes, examples), which venngram carries and never reads.
 
+% Each figure is written twice, a light and a dark copy, and the theme shows one: edit both captions together.
+
 ```{figure} _static/diagrams/findings-sources-light.svg
 :figclass: only-light
 :width: 100%

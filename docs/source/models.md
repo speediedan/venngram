@@ -15,6 +15,8 @@
 - `venngram.view(model)` composes the base map and the detected overlays into a **MappedView**, an implementation of
   the **TunableView** protocol, which maps a consumer's logical names to physical parameters with a role for each.
 
+% Each figure is written twice, a light and a dark copy, and the theme shows one: edit both captions together.
+
 ```{figure} _static/diagrams/maps-and-view-light.svg
 :figclass: only-light
 :width: 100%

@@ -1,7 +1,7 @@
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/source/_static/logo/venngram-mark-dark.svg">
-  <img alt="venngram" src="docs/source/_static/logo/venngram-mark-light.svg" width="160">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/logo/venngram-mark-dark.svg">
+  <img alt="venngram" src="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/logo/venngram-mark-light.svg" width="160">
 </picture>
 </p>
 
@@ -64,8 +64,8 @@ models with.
 One set of documents is read by every tool, and each resolves the addresses through a view of the model:
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/source/_static/diagrams/one-book-every-tool-dark.svg">
-  <img alt="One address book is read by every consumer; each resolves its addresses through a tunable view of the model." src="docs/source/_static/diagrams/one-book-every-tool-light.svg" width="760">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/diagrams/one-book-every-tool-dark.svg">
+  <img alt="One address book is read by every consumer; each resolves its addresses through a tunable view of the model." src="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/diagrams/one-book-every-tool-light.svg" width="760">
 </picture>
 
 **A model's view in one call.** `view(model)` composes the model's view from published data: the base map of its
@@ -80,8 +80,8 @@ space = ParamSpace([n for n, _ in model.named_parameters()], roles=v.roles(), st
 ```
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/source/_static/diagrams/address-resolution-dark.svg">
-  <img alt="Each term of an address resolves through the structure provider, and set algebra combines the results." src="docs/source/_static/diagrams/address-resolution-light.svg" width="760">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/diagrams/address-resolution-dark.svg">
+  <img alt="Each term of an address resolves through the structure provider, and set algebra combines the results." src="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/diagrams/address-resolution-light.svg" width="760">
 </picture>
 
 **An address** names a slice by fields that intersect (`role`, `layers`, `component`, `units`, ...), and addresses

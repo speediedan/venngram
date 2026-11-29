@@ -16,6 +16,8 @@ An address names a slice of a model: tensors, activation sites, or units inside 
 - **Roles** say what a tensor *is*: `base`, `adapter[:name]`, `intervention[:name]`, `latent:<name>`, `fitted` or
   `artifact`. An address says *which* tensors.
 
+% Each figure is written twice, a light and a dark copy, and the theme shows one: edit both captions together.
+
 ```{figure} _static/diagrams/address-resolution-light.svg
 :figclass: only-light
 :width: 100%

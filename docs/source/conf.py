@@ -111,6 +111,9 @@ def _write_if_changed(path: Path, text: str) -> None:
 DOCS_URL = re.compile(r"\]\(https://venngram\.readthedocs\.io/en/latest/([\w-]+)\.html(#[\w-]+)?\)")
 
 
+#: Where the README's images are published: absolute, since the README is also the package's PyPI page.
+RAW_STATIC = "https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/"
+
 #: A README image with a dark variant: ``<picture>``, one dark ``<source>``, then the light ``<img>``.
 PICTURE = re.compile(r'<picture>\s*<source media="\(prefers-color-scheme: dark\)" srcset="(?P<dark>[^"]+)">\s*'
                      r'<img alt="(?P<alt>[^"]*)" src="(?P<light>[^"]+)" width="(?P<width>\d+)">\s*</picture>')
@@ -123,9 +126,9 @@ def _readme() -> None:
     text = re.sub(r"\]\((?!https?://|#)([^)]+)\)", lambda m: f"]({REPO}/blob/main/{m.group(1)})", text)
     # the API reference is the one page written in reStructuredText
     text = DOCS_URL.sub(lambda m: f"]({m.group(1)}.{'rst' if m.group(1) == 'api' else 'md'}{m.group(2) or ''})", text)
-    # images the README shows from docs/source/_static (the logo, diagrams) are served from the docs' own _static, and
-    # the landing page shows the full logo where the README shows the compact mark
-    text = re.sub(r'(src|srcset)="docs/source/_static/', r'\1="_static/', text)
+    # the README shows its images (the logo, diagrams) by absolute URL, so they also render on PyPI; the docs serve
+    # their own copies, and the landing page shows the full logo where the README shows the compact mark
+    text = text.replace(RAW_STATIC, "_static/")
     text = text.replace("_static/logo/venngram-mark-", "_static/logo/venngram-logo-")
     # a <picture> follows the reader's system color scheme; the docs follow their own theme switcher instead
     text = PICTURE.sub(lambda m: f'<img class="only-light" alt="{m["alt"]}" src="{m["light"]}" width="{m["width"]}">'

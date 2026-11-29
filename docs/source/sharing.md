@@ -7,6 +7,8 @@
 - The **registry** is an index over many manifests (parquet, partitioned by kind and subject). Lookup takes the best
   verified map for an architecture and passes over documents newer than the reader understands.
 
+% Each figure is written twice, a light and a dark copy, and the theme shows one: edit both captions together.
+
 ```{figure} _static/diagrams/publishing-light.svg
 :figclass: only-light
 :width: 100%

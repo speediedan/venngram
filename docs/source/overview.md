@@ -14,6 +14,8 @@ so a book asking for more is refused by name before anything runs. Everything is
 safetensors sidecars for bulk data), shareable through **stores** and discoverable through a federated **registry**.
 venngram never executes anything: it declares, validates and resolves, and the consumer acts.
 
+% Each figure is written twice, a light and a dark copy, and the theme shows one: edit both captions together.
+
 ```{figure} _static/diagrams/one-book-every-tool-light.svg
 :figclass: only-light
 :width: 100%

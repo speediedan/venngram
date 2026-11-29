@@ -7,6 +7,8 @@ A book holds named **sets** and **imports**, and optionally **treatments** (what
 model revision), **graphs** and **tables**. Everything large lives in a document or sidecar beside the book, cited by
 sha256, so a changed file is refused rather than re-read.
 
+% Each figure is written twice, a light and a dark copy, and the theme shows one: edit both captions together.
+
 ```{figure} _static/diagrams/address-book-light.svg
 :figclass: only-light
 :width: 100%
