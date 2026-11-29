@@ -1,9 +1,8 @@
 # venngram
 
-**A set-algebraic protocol for addressing model slices.** venngram is *set-algebraic intelligence substrate
-addressing*: one shared, data-only way to say which parts of a model you mean (tensors for tuning, activation sites for
-steering and capture, and units inside either: neurons, latent features, attention heads, featurizer blocks,
-subspaces) and, optionally, what to do to them. You name a slice once, combine slices with set algebra (`&`, `|`,
+**A set-algebraic protocol for model addressing.** venngram is one shared, data-only way to say which parts of a
+model you mean (tensors for tuning, activation sites for steering and capture, and units inside either: neurons, latent
+features, attention heads, featurizer blocks, subspaces) and, optionally, what to do to them. You name a slice once, combine slices with set algebra (`&`, `|`,
 `-`), and share them as versioned documents that any tool can read and no tool owns. venngram declares, validates and
 resolves; the tool that reads a document does the work.
 
@@ -15,7 +14,7 @@ specification of the neural traces it targets.
 > schemas. Changes follow one published policy (`venngram.deprecation`): a name deprecated in `0.N` still works in
 > `0.N`, with a `VenngramDeprecationWarning`, and is refused in `0.N+1`; set `VENNGRAM_STRICT=1` to turn those warnings
 > into errors and find them early. Pin a compatible range (`venngram>=0.1,<0.2`) so a breaking release never reaches
-> you unannounced. Documents keep reading across releases within each kind's schema window
+> you unannounced. Every document carries its kind's schema version, and a reader refuses a newer one by name
 > ([Versions](https://venngram.readthedocs.io/en/latest/versions.html)). Design discussion:
 > [finetuning-scheduler#153](https://github.com/speediedan/finetuning-scheduler/issues/153).
 
@@ -38,7 +37,7 @@ The full documentation is at [venngram.readthedocs.io](https://venngram.readthed
 - [Consumers](https://venngram.readthedocs.io/en/latest/consumers.html): support records, map sources and formats
 - [Document kinds](https://venngram.readthedocs.io/en/latest/documents.html): every document a reader meets, and how
   they nest
-- [Versions](https://venngram.readthedocs.io/en/latest/versions.html): schema windows, compatibility, migration and
+- [Versions](https://venngram.readthedocs.io/en/latest/versions.html): schema versions, compatibility, migration and
   deprecation
 - [Concepts, grouped](https://venngram.readthedocs.io/en/latest/concepts.html) and the
   [API reference](https://venngram.readthedocs.io/en/latest/api.html)
@@ -80,7 +79,7 @@ select("component:attn.q | component:attn.k", space)          # query and key pr
 and it may also carry treatments (what to do to its sets) and the findings they read:
 
 ```yaml
-schema_version: 1
+schema_version: 13
 name: llama-tuning-sets
 portability: family   # or checkpoint: unit indices of one pinned model revision
 applies_to: {architectures: [LlamaForCausalLM]}

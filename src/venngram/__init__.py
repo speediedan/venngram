@@ -13,8 +13,8 @@ r"""
 venngram
 ^^^^^^^^
 
-A set-algebraic protocol for addressing model slices: tensors (for tuning), activation sites (for steering and
-capture), and units inside either (neurons, latent features, featurizer blocks, subspaces).
+A set-algebraic protocol for model addressing: tensors (for tuning), activation sites (for steering and capture), and
+units inside either (neurons, latent features, featurizer blocks, subspaces).
 
 The name joins *Venn*, for the set algebra (unions, intersections, differences, overlapping regions), and *engram*,
 neuroscience's term for the physical trace of a memory or function in the brain: a venngram is a set-algebraic

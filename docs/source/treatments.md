@@ -29,15 +29,14 @@ a per-unit table, or a column of a unit table through declared transforms, each 
 conformance vectors a consumer's evaluator runs). A unit target is one address with explicit layers and `units`, or a
 composition of such sets at one site with the set algebra (`@a & @b`, `@a | @b`, `(@a & @b & layers:12) - @control`),
 resolved over `(layer, unit)` pairs when the treatment is read; an empty, mixed-site or feature-set composition is
-refused by name. A treatment's `weights` section (treatment schema 3) holds ops on parameters instead, applied to the tensors before
+refused by name. A treatment's `weights` section holds ops on parameters instead, applied to the tensors before
 any stage and kept in them: a whole tensor is a `param` target, a set with `units` a `param_units` one, along each
 tensor's unit axis (see [Maps](models.md#maps-base-and-overlay)). A weight op acts on every token, and an `add` or `replace` may take a
 `delta` operand, a weight patch (`venngram.patches`: a `kind: weight_patch` document naming the tensor, its shape and
-the hash of the base it applies to, with a low-rank, sparse or dense delta in a sidecar). A `gradients` section (treatment
-schema 4) holds ops on parameter gradients: its target sets say `of: grad`, and each op acts on a step's accumulated
+the hash of the base it applies to, with a low-rank, sparse or dense delta in a sidecar). A `gradients` section holds ops on parameter gradients: its target sets say `of: grad`, and each op acts on a step's accumulated
 gradient of the tensors it targets, never materialized into them (`scale`, `replace` with a zero value as the declared
 form of a mask, `add`, and `project` and `reject` on a whole tensor). A stage op on an `of: grad` target acts on the
-gradient of a scalar, which the treatment states as a `readout` (`venngram.readouts`, treatment schema 4; a stage may
+gradient of a scalar, which the treatment states as a `readout` (`venngram.readouts`; a stage may
 replace it with its own): the weighted sum of terms, each a registered reduction (`sum`, `project` with a vector
 operand, `norm`, or one added with `register_readout`, each with a stated meaning and conformance vectors run by
 `check_readouts`) of the activations a book set addresses at a token scope, so "the logit difference of two tokens at

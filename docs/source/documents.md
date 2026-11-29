@@ -46,22 +46,22 @@ registry index (kind: index)            parquet rows over many manifests; lookup
 
 ## Every kind
 
-| kind | what it is | read through / needs | schema (reads) |
+| kind | what it is | read through / needs | schema |
 | --- | --- | --- | --- |
-| `address_book` | named sets, imports, requirements, and optionally treatments, graphs and tables | its sidecars, imports, graphs, tables, weight patches | 1 to 13 |
-| `units` | a sidecar unit set (indices, bitmask, or element mask) | the book that names it | 1 to 2 |
+| `address_book` | named sets, imports, requirements, and optionally treatments, graphs and tables | its sidecars, imports, graphs, tables, weight patches | 13 |
+| `units` | a sidecar unit set (indices, bitmask, or element mask) | the book that names it | 2 |
 | `weight_patch` | one tensor's delta (low-rank, sparse, dense) with base and result hashes | a treatment's operand; needs `weight_delta` | 1 |
 | `weight_delta` | the patch's safetensors sidecar | the weight patch | |
 | `graph_subset` | a pruned piece of an attribution graph: nodes with coordinates, values and anchors, edges, provenance | a book's `graphs`; may need `graph_table` | 1 |
 | `graph_table` | a large graph subset's node and edge sidecar | the graph subset | 1 |
 | `unit_table` | recorded values per key (`(layer, unit)` by default), typed columns with stated meaning, provenance | a book's `tables`; may need `unit_table_rows` | 1 |
 | `unit_table_rows` | a large table's row sidecar | the table (or the book, for an inline table) | 1 |
-| `component_map` (base) | an architecture's structure: rows of module -> stack, layer, component, kind, layout, `unit_block`, execution sites | registry lookup by architecture | 1 to 7 |
-| `component_map` (overlay) | what a library adds to a module tree and the roles its tensors take | detected from a model's modules | 4 to 5 |
+| `component_map` (base) | an architecture's structure: rows of module -> stack, layer, component, kind, layout, `unit_block`, execution sites | registry lookup by architecture | 7 |
+| `component_map` (overlay) | what a library adds to a module tree and the roles its tensors take | detected from a model's modules | 5 |
 | `rules` | verification expectations and drafting names for an architecture family | the verifier and drafter | 2 |
 | `verification_record` | a map's verification result (checks, reference configuration, status) | the registry, to rank maps | 1 |
-| `support_record` | what a consumer honours, by section | conformance and `check_support` | 1 to 9 |
-| `op_specs` | op declarations a consumer publishes | the support check and the treatment reader | 1 to 3 |
+| `support_record` | what a consumer honours, by section | conformance and `check_support` | 9 |
+| `op_specs` | op declarations a consumer publishes | the support check and the treatment reader | 3 |
 | `index` | a registry index header (the rows are parquet) | registry lookup | 1 |
 | manifest (`venngram.yaml`) | the list of a directory's documents | every fetch | 1 |
 
@@ -69,4 +69,5 @@ Fourteen kinds plus the manifest, of which four are sidecars a reader never open
 `weight_delta`, `graph_table`, `unit_table_rows`; see [Concepts, grouped](concepts.md#sidecars-one-tier-four-kinds)).
 An experiment author meets three: the address book, and the graph subsets and unit tables it names. Map authors meet
 maps, rules and records, and tool authors meet support records and op declarations. There is no standalone recipe
-document: a treatment is written in its book. [Versions](versions.md) gives what each schema version adds.
+document: a treatment is written in its book. [Versions](versions.md) lists each kind's
+current schema version.

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "venngram"
 dynamic = ["version"]
-description = "A set-algebraic protocol for addressing model slices (tensors, activation sites, neurons, features, subspaces) for tuning and steering"
+description = "A set-algebraic protocol for model addressing: tensors, activation sites, neurons, features and subspaces, for tuning and steering"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

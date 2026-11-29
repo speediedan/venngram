@@ -23,18 +23,18 @@ An address is a record whose fields intersect:
 | field | selects | example |
 | --- | --- | --- |
 | `role` | tensors by lifecycle role | `adapter`, `adapter:top` |
-| `layers` | blocks: an index, a list, a half-open slice (negatives count from the depth), `odd`, `even`; an index or slice end may be a fraction of the depth, `<decimal>d`, resolved to the floor of that share of it, so `0.25d:0.75d` is blocks 7 to 20 of 28 and 4 to 11 of 16 (book schema 7; unit sets refuse it) | `-4:`, `8:-4`, `0.25d:0.75d` |
+| `layers` | blocks: an index, a list, a half-open slice (negatives count from the depth), `odd`, `even`; an index or slice end may be a fraction of the depth, `<decimal>d`, resolved to the floor of that share of it, so `0.25d:0.75d` is blocks 7 to 20 of 28 and 4 to 11 of 16 (unit sets refuse it) | `-4:`, `8:-4`, `0.25d:0.75d` |
 | `module` | tensors under modules whose path ends with the pattern, on whole segments | `q_proj` |
 | `name` | tensor names by regex (`re.fullmatch`) | `"model\.layers\.2[4-7]\..*"` |
 | `leaf` | tensor-name suffixes | `lora_A.weight` |
 | `component`, `stack` | architecture-neutral components and block stacks (needs a vocabulary provider) | `attn.q` |
 | `point` | an activation site | `resid_post` |
-| `passes` | the one-based execution pass of an activation point (book schema 12) | `2` |
+| `passes` | the one-based execution pass of an activation point | `2` |
 | `features`, `subspace`, `space` | latent feature spaces, named bases, and maps a site is read through | `sae`, `jlens` |
-| `units` | indices along a target's unit axis, or whole attention heads (`{heads: [2, 5]}`, book schema 11); on a tensor's gradient, an element mask can select individual elements (`{elements: {file, key, sha256}}`, book schema 9, checkpoint books only) | `[431, 1007]` |
+| `units` | indices along a target's unit axis, or whole attention heads (`{heads: [2, 5]}`); on a tensor's gradient, an element mask can select individual elements (`{elements: {file, key, sha256}}`, checkpoint books only) | `[431, 1007]` |
 | `of` | what the consumer acts on: `value` (default) or `grad`, the gradient of what the rest selects; it never filters, and with `units` on tensors it is a gradient mask over each tensor's first axis (a union's disjuncts may differ on it, giving a value part and a gradient part that `split_of` separates). Masks combine exactly as their sets do: a union unites them, an intersection intersects them and a difference subtracts them, along one dimension or element by element; masks along two dimensions are refused | `grad` |
-| `axis` | which dimension of a tensor's gradient its `units` index: `unit` (the component's unit axis, from the map's measured layout, so one address selects an MLP's neurons on a linear and on a transposed weight alike) or a physical dimension; resolved by `gradient_selections` (book schema 6), which `gradient_masks`, a first-axis mask, refuses rather than drop | `unit`, `1` |
-| `path` | the routes a gradient takes between ordered waypoints, each an address (optionally with a graph-subset `anchor` for its token positions) or a graph subset's nodes (`{graph, nodes}`); mapping form only, its own target kind; paths unite, other algebra over them is refused; a treatment's `gradients` section acts on it with `stop` or `route`, whose `reduce` (`each`, `sum`, `mean`) says how parallel routes combine; a consumer's route resolver places it (`venngram.paths`; book schema 10, a graph waypoint makes a checkpoint book) | `{path: [{component: embed}, "@heads", {component: unembed}]}` |
+| `axis` | which dimension of a tensor's gradient its `units` index: `unit` (the component's unit axis, from the map's measured layout, so one address selects an MLP's neurons on a linear and on a transposed weight alike) or a physical dimension; resolved by `gradient_selections`, which `gradient_masks`, a first-axis mask, refuses rather than drop | `unit`, `1` |
+| `path` | the routes a gradient takes between ordered waypoints, each an address (optionally with a graph-subset `anchor` for its token positions) or a graph subset's nodes (`{graph, nodes}`); mapping form only, its own target kind; paths unite, other algebra over them is refused; a treatment's `gradients` section acts on it with `stop` or `route`, whose `reduce` (`each`, `sum`, `mean`) says how parallel routes combine; a consumer's route resolver places it (`venngram.paths`; a graph waypoint makes a checkpoint book) | `{path: [{component: embed}, "@heads", {component: unembed}]}` |
 
 The string form writes each field as `<field>:<value>`:
 

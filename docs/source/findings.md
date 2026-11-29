@@ -43,7 +43,7 @@ The values a treatment's `from` values read are a `kind: unit_table` document (`
 `float` or `int`), and its provenance: the checkpoint the values were measured on (`model: {id, revision}`) and its
 `source` with a `license` and a `version`, `commit` or `revision`. A table says what its values are, not why they were
 chosen, so a measured statistic, a published setting and a random-unit null are all tables. A book names the tables its
-treatments read under `tables` (book schema 13), each cited by hash or written inline, so it is published with them:
+treatments read under `tables`, each cited by hash or written inline, so it is published with them:
 
 ```yaml
 tables:
@@ -74,8 +74,8 @@ primary stack's), and `unit_tables(stack="vision")` gives that stack's rows.
 A pruned piece of an attribution graph is a `kind: graph_subset` document (`venngram.graphs`): nodes with their
 coordinates and source values, optional edges with their attributions, and the provenance of the graph they came from
 (the source prompt's pinned tokenizer and token ids, attribution targets, pruning). A book names the graphs its
-treatments apply under `graphs` (book schema 5), each cited by hash, and an op targets one with
-`target: {graph: <name>}` (treatment schema 5), reading its value `from` a node column, optionally as a delta from a
+treatments apply under `graphs`, each cited by hash, and an op targets one with
+`target: {graph: <name>}`, reading its value `from` a node column, optionally as a delta from a
 baseline column:
 
 ```yaml

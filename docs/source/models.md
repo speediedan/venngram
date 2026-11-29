@@ -30,7 +30,7 @@ architectures some library already adapts:
   with no block list is mapped by its other rows.
 
 ```yaml
-schema_version: 2
+schema_version: 7
 architecture: Hybrid          # matched against the model's class name
 kinds:
   mixer: {output: tensor, sublayer: true}
@@ -69,9 +69,9 @@ python -m venngram.registry publish ./index hub-dataset:<owner>/<repo>/index
 python -m venngram.registry lookup Qwen3ForCausalLM     # every candidate, and the one served
 ```
 
-The seeds cover GPT-2, Llama, Qwen3, Qwen3.5 (hybrid linear and softmax attention, multimodal), OPT, Gemma 2, Gemma 3
-and Gemma 3 multimodal, each checked against a model of its architecture and cross-checked against TransformerLens's
-adapter for it. TransformerLens is one source of seeds (`venngram.maps.transformer_lens` derives a map from an
+The seed registry covers GPT-2, Llama, Mistral, Qwen2, Qwen3, Qwen3.5 (hybrid linear and softmax attention, text-only
+and multimodal), OPT, Gemma 2, Gemma 3 and Gemma 3 multimodal, each verified against a model of its architecture, and
+the seeds derived from TransformerLens's adapters are cross-checked against them. TransformerLens is one source of seeds (`venngram.maps.transformer_lens` derives a map from an
 adapter); venngram does not depend on it.
 
 A map is verified against an architecture without downloading weights: on a meta-device model built from the
@@ -99,12 +99,12 @@ evidence a later checkpoint can be compared against without any rule.
 A component's **units** lie on the side of it that is not the residual stream (`venngram.maps.schema.UNIT_SIDES`): an
 MLP's neurons are the `out` side of `mlp.in` and the `in` side of `mlp.out`, a head's dimensions the `out` side of
 `attn.q` and the `in` side of `attn.o`. That is a fact of the vocabulary. Which tensor dimension a side is depends on the
-module (`nn.Linear` stores `[out, in]`, GPT-2's `Conv1D` and `nn.Embedding` store `[in, out]`), so a schema 5 map records
+module (`nn.Linear` stores `[out, in]`, GPT-2's `Conv1D` and `nn.Embedding` store `[in, out]`), so a map records
 each row's measured `layout`: `venngram.maps.verification.with_layouts(doc, model)` writes it, the `layout` check refuses
 one the module disagrees with, and `MapStructure.unit_dim(name, ndim)` gives the dimension of a row's own weight or
 bias that runs along its units.
 
-A schema 6 component map can record `unit_block`, the number of consecutive unit-axis coordinates in one attention
+A component map can record `unit_block`, the number of consecutive unit-axis coordinates in one attention
 head. `with_layouts` adds it to projections whose head size it can measure: the projection's width over its head
 count, or `head_dim` where no count is stated. Counting comes first because a head's block need not be `head_dim`
 wide: a gated attention's query projection carries each head's query and gate side by side. Verification checks the
@@ -114,12 +114,12 @@ builder leaves their head size unset. Checkpoints of one architecture can have d
 a recorded size against the head size its model measures and refuses whole heads when they differ, rather than cut
 them at the wrong boundaries.
 
-In an address book at schema 11, `units:{heads:[2,5]}` selects whole heads. For example, the gradient address
+In an address book, `units:{heads:[2,5]}` selects whole heads. For example, the gradient address
 `component:attn.o & layers:12 & leaf:weight & units:{heads:[2,5]} & of:grad` expands heads 2 and 5 along the output
 projection's recorded unit axis. The selection requires a row with `unit_block`. Coordinate lists, slices and
 sidecars under `units` still index individual coordinates, including slices that cross head boundaries.
 
-Schema 7 maps can declare an execution timeline and named sites. `point:state.active & layers:12 & passes:3`
+Maps can declare an execution timeline and named sites. `point:state.active & layers:12 & passes:3`
 selects a visit to a weight layer. A resolved site gives the hook module, that module's call index and the path
 into its inputs or output. The [Inkling 2 Mini map](https://github.com/speediedan/venngram/blob/main/registry/candidates/README.md) shows how to address repeated
 attention and MoE layers with shared parameters.

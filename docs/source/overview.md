@@ -2,14 +2,9 @@
 
 ## What venngram is
 
-**venngram is a set-algebraic protocol for addressing model slices: set-algebraic intelligence substrate addressing,
-for the substrates of machine intelligence.** It is a shared, data-only protocol for saying *which parts of a model
-you mean* (tensors, activation sites, and units inside either: neurons, latent features, attention heads, featurizer
+**venngram is a set-algebraic protocol for model addressing.** It is a shared, data-only protocol for saying *which
+parts of a model you mean* (tensors, activation sites, and units inside either: neurons, latent features, attention heads, featurizer
 blocks, subspaces) and, optionally, *what to do to them*. Any tool can read it, and no tool owns it.
-
-**The name.** *Venn*, for the set algebra: unions, intersections and differences of overlapping regions. *Engram*,
-neuroscience's term for the physical trace a memory or function leaves in the brain. A venngram is a set-algebraic
-specification of the traces it targets in a model.
 
 **The idea in one paragraph.** An **address** names a slice of a model, and addresses combine with set algebra (`&`,
 `|`, `-`). An **address book** gives addresses names and may say what to do to them (**treatments**), together with
@@ -60,7 +55,7 @@ what its [support record](consumers.md#support-records) declares.
 | **Distributed** | stores for local directories, Hub repositories and buckets; references pin a commit and a sha256 | no store yet for object storage outside the Hub (adding one needs no document change) |
 | **Scalable** | sidecars for large unit sets, tables and graphs; a partitioned parquet index; fetching only what a document needs | registry rebuilds crawl everything; incremental indexing is not there yet |
 | **Extensible** | registered ops, transforms, readouts, stores, loaders and URI resolvers; map sources and formats by entry point; support record extensions; overlay maps as data | the address grammar's fields are fixed in code; a new field is a venngram release |
-| **Adaptable, fast-moving** | every kind carries a schema window; readers refuse a too-new document as newer, and registry lookups pass over it; `migrate` rewrites old documents | schemas move quickly (address books are at 13), so consumers must track pins; the API is experimental and may change in any 0.x release |
+| **Adaptable, fast-moving** | every kind carries a schema version; readers refuse a too-new document as newer, and registry lookups pass over it; `migrate` rewrites old documents | schemas move quickly (address books are at 13), so consumers must track pins; the API is experimental and may change in any 0.x release |
 | **Architecture-general** | component maps for any module tree, drafted or verified without weights; overlays for library additions; execution timelines for looped models | the unit key is `(layer, unit)`; models not built from layers would need another key (see [Findings and values](findings.md#how-they-relate)) |
 
 ## Progressive levels
@@ -79,3 +74,9 @@ Each level adds one idea, and you can stop at any of them.
 
 [Document kinds](documents.md) shows how the documents of every level nest, and [Concepts, grouped](concepts.md)
 gathers the names that belong to one idea.
+
+## About the name
+
+*Venn*, for the set algebra: unions, intersections and differences of overlapping regions. *Engram*, neuroscience's
+term for the physical trace a memory or function leaves in the brain. A venngram is a set-algebraic specification of
+the traces it targets in a model. Or, less soberly: set-algebraic intelligence substrate addressing.
