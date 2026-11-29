@@ -5,12 +5,22 @@
 :hidden:
 :caption: Guide
 
-concepts
+overview
+addresses
+address-books
+treatments
+findings
+models
+sharing
+consumers
 ```
 
 ```{toctree}
 :hidden:
 :caption: Reference
 
+documents
+versions
+concepts
 api
 ```

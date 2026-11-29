@@ -55,7 +55,5 @@ name.
 
 ## Versions
 
-Every document kind carries a `schema_version` that is a feature level: each version adds one capability, and a
-writer stamps the lowest version its content needs, so an older reader still reads every document that uses none of
-the newer features. `AddressBook.needed_schema` gives a book's. See "Versions and evolution" on the
-[home page](index.md#versions-and-evolution) for each kind's window and what a version adds.
+Every document kind carries one integer `schema_version`, and a reader refuses a document newer than it understands,
+by name. See [Versions](versions.md) for each kind's current version.

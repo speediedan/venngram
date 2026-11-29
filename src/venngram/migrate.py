@@ -15,8 +15,8 @@ Document Migration
 
 Rewrites a document written against an older schema of its kind into the current one, one schema step at a time,
 then reads the result with the kind's own reader, so a migration never writes a document this venngram would refuse.
-Readers keep accepting their whole window (see the README's "Versions and evolution"), so migrating is never required
-to read a document; it is how a publisher brings one up to date.
+Readers keep accepting their whole window (see the documentation's "Versions and evolution"), so migrating is never
+required to read a document; it is how a publisher brings one up to date.
 
 .. code-block:: bash
 
