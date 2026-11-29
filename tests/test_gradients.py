@@ -148,16 +148,15 @@ def test_units_on_tensors_without_of_grad_keep_their_refusal(model):
 BOOK = {"name": "grads", "sets": {"top": "role:adapter & layers:-4:", "top_grad": "@top & of:grad"}}
 
 
-def test_a_book_using_of_is_schema_2_and_others_stay_readable_as_1():
-    assert AddressBook.from_mapping({**BOOK, "schema_version": 2}).schema_version == 2
-    with pytest.raises(AddressError, match=r"the sets \['top_grad'\] use the `of` field.*schema 2, not 1"):
-        AddressBook.from_mapping({**BOOK, "schema_version": 1})
-    assert AddressBook.from_mapping({"schema_version": 1, "sets": {"top": "role:adapter"}}).schema_version == 1
-    assert AddressBook.from_mapping({"sets": BOOK["sets"]}, inline=True).schema_version == 2
+def test_a_book_using_of_reads_at_the_current_schema():
+    assert AddressBook.from_mapping({**BOOK, "schema_version": 13}).schema_version == 13
+    with pytest.raises(AddressError, match=r"this address book is schema 2, older"):
+        AddressBook.from_mapping({**BOOK, "schema_version": 2})
+    assert AddressBook.from_mapping({"sets": BOOK["sets"]}, inline=True).schema_version == 13
 
 
 def test_tuning_consumers_opt_in_to_gradients():
-    book = AddressBook.from_mapping({**BOOK, "schema_version": 2})
+    book = AddressBook.from_mapping({**BOOK, "schema_version": 13})
     assert TuningSupport().check_book(book, sets=["top"]) == []
     (refusal,) = TuningSupport().check_book(book, sets=["top_grad"])
     assert "the fields ['of'] are not honoured" in refusal
@@ -168,29 +167,30 @@ def test_tuning_consumers_opt_in_to_gradients():
 def gradient_treatment():
     doc = copy.deepcopy(treatment_doc([{"site": "mlp.out.hook_in", "ops": [
         {"op": "scale", "target": {"set": "chess"}, "value": {"dose": 0.0}}]}]))
-    doc["book"]["schema_version"] = 2
     doc["book"]["sets"]["chess"]["of"] = "grad"
+    doc["book"]["sets"]["answer"] = {"point": "unembed.hook_out", "units": [42]}
+    doc["readout"] = {"terms": [{"reduce": "sum", "set": "answer", "tokens": "last"}]}  # what the gradients are of
     return read_treatment(doc)
 
 
 def test_a_treatment_may_act_on_gradients_and_a_consumer_must_declare_it():
     treatment = gradient_treatment()
-    (refusal,) = check_support(treatment, Support(ops=frozenset({"scale"})))
+    sums = frozenset({"sum"})
+    (refusal,) = check_support(treatment, Support(ops=frozenset({"scale"}), readouts=sums))
     assert "addresses `of: grad`, which this consumer does not act on (it declares ['value'])" in refusal
-    assert check_support(treatment, Support(ops=frozenset({"scale"}), of=frozenset({"value", "grad"}))) == []
+    assert check_support(treatment, Support(ops=frozenset({"scale"}), of=frozenset({"value", "grad"}),
+                                            readouts=sums)) == []
 
 
-def test_a_steering_of_declaration_is_support_record_schema_3():
+def test_a_treatments_of_declaration_round_trips():
     steering = {"ops": ["scale"], "of": ["value", "grad"]}
-    record = SupportRecord.from_mapping({"schema_version": 3, "kind": "support_record", "sections": {
-        "steering": steering}})
+    record = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "sections": {
+        "treatments": steering}})
     assert record.treatments.of == {"value", "grad"} and record.to_mapping()["schema_version"] == 9
     assert record.to_mapping()["sections"]["treatments"]["of"] == ["grad", "value"]
     assert SupportRecord.from_mapping(record.to_mapping()).treatments.of == record.treatments.of
-    with pytest.raises(ValueError, match="`of` needs support record schema 3, not 2"):
-        SupportRecord.from_mapping({"schema_version": 2, "kind": "support_record", "sections": {"steering": steering}})
-    with pytest.raises(ValueError, match="not at the top level of a schema 1 one"):
-        SupportRecord.from_mapping({"schema_version": 1, "kind": "support_record", **steering})
-    plain = SupportRecord.from_mapping({"schema_version": 2, "kind": "support_record", "sections": {
-        "steering": {"ops": ["scale"]}}})
+    with pytest.raises(ValueError, match="contracts go under `sections`"):
+        SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", **steering})
+    plain = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "sections": {
+        "treatments": {"ops": ["scale"]}}})
     assert plain.to_mapping()["schema_version"] == 9 and "of" not in plain.to_mapping()["sections"]["treatments"]

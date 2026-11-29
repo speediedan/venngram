@@ -79,9 +79,8 @@ from typing import Any, TypeGuard
 from venngram.errors import AddressError, NewerAddressSchemaError
 from venngram.units import _sha256
 
-#: The graph subset document schema this code writes, and the window it reads.
+#: The graph subset document schema this code writes and reads.
 SCHEMA_VERSION = 1
-SCHEMA_WINDOW = (1, 1)
 #: The graph table sidecar schema.
 TABLE_SCHEMA_VERSION = 1
 NODE_KINDS = ("feature", "error", "embedding", "logit")
@@ -379,13 +378,12 @@ class GraphSubset:
         if not isinstance(doc, Mapping) or doc.get("kind") != "graph_subset":
             raise AddressError(f"{source}: a graph subset is a mapping with `kind: graph_subset`.")
         version = doc.get("schema_version")
-        lo, hi = SCHEMA_WINDOW
-        if isinstance(version, int) and not isinstance(version, bool) and version > hi:
+        if isinstance(version, int) and not isinstance(version, bool) and version > SCHEMA_VERSION:
             raise NewerAddressSchemaError(f"{source}: graph subset schema {version} was written by a newer venngram "
-                                          f"(this one reads {lo} to {hi}); upgrade venngram.", kind="graph_subset",
-                                          version=version, newest=hi)
-        if not isinstance(version, int) or isinstance(version, bool) or not lo <= version <= hi:
-            raise AddressError(f"{source}: `schema_version` is an integer in {lo}..{hi}, got {version!r}.")
+                                          f"(this one reads {SCHEMA_VERSION}); upgrade venngram.",
+                                          kind="graph_subset", version=version, newest=SCHEMA_VERSION)
+        if version != SCHEMA_VERSION or isinstance(version, bool):
+            raise AddressError(f"{source}: `schema_version` is {SCHEMA_VERSION}, got {version!r}.")
         unknown = sorted(set(doc) - set(_TOP_KEYS))
         if unknown:
             raise AddressError(f"{source}: unknown keys {unknown} (known: {list(_TOP_KEYS)}).")
@@ -943,7 +941,6 @@ __all__ = [
     "Placement",
     "read_graph_table",
     "SCHEMA_VERSION",
-    "SCHEMA_WINDOW",
     "Space",
     "TABLE_SCHEMA_VERSION",
     "write_graph_table",

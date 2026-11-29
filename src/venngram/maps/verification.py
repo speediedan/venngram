@@ -26,10 +26,10 @@ of the same architecture.
 - **order**: forward pre-hooks on the modules no other mapped module sits under record when each component starts,
   and every order chain is checked where its components fired, which catches swapped labels that widths cannot
   (``ln1`` for ``ln2``);
-- **layout**: every row's recorded ``layout`` (schema 5) is the one its module's weight has
+- **layout**: every row's recorded ``layout`` is the one its module's weight has
   (:func:`measure_layout`). A row that records none is counted, not failed: a unit along its tensor's axis is then
   refused where it is asked for. :func:`with_layouts` records the measured layouts into a map document.
-- **unit_block**: when a map records head sizes (schema 6), each size divides its projection's unit-axis width
+- **unit_block**: when a map records head sizes, each size divides its projection's unit-axis width
   and agrees with the measured size where available. The query and output head counts must match, as must the key
   and value head counts. Query heads must divide into equal groups over key/value heads.
 
@@ -67,7 +67,7 @@ from venngram.errors import NewerSchemaError
 from venngram.maps.check import check_map_against_model, MapProblem, stack_length, submodule
 from venngram.maps.rules import config_field, core_rules, evaluate, layered, RuleSet, Unstated
 from venngram.maps.schema import (ATTENTION_PROJECTIONS, component_map_for, ComponentMap, from_document,
-                                  LAYOUT_SCHEMA_VERSION, load_component_map, PRIMARY_STACK, UNIT_BLOCK_SCHEMA_VERSION)
+                                  load_component_map, PRIMARY_STACK)
 from venngram.maps.structure import head_size, map_for, MapStructure
 from venngram.maps.structure import unit_width as _unit_width
 from venngram.resolve import component_matches
@@ -323,11 +323,7 @@ def with_layouts(doc: Any, model: nn.Module, source: str = "<document>") -> dict
     Raises:
         ValueError: If the document is malformed, or a row's modules measure different layouts on different layers.
     """
-    from venngram.migrate import migrate
-
     out = copy.deepcopy(doc)
-    if out.get("schema_version", 0) < LAYOUT_SCHEMA_VERSION:
-        out = migrate(out, source=source)[0]
     cmap = from_document(out, source)
     found: dict[str, set[str]] = {}
     blocks: dict[str, set[int | None]] = {}
@@ -345,14 +341,12 @@ def with_layouts(doc: Any, model: nn.Module, source: str = "<document>") -> dict
             raise ValueError(f"{source}: component {key!r} measures layouts {sorted(layouts)} on different layers; "
                              "one row has one layout, so split it by `layers`")
         out["components"][key]["layout"] = layouts.pop()
-    out["schema_version"] = max(out["schema_version"], LAYOUT_SCHEMA_VERSION)
     for key, sizes in blocks.items():
         known = sizes - {None}
         if len(known) > 1:
             raise ValueError(f"{source}: component {key!r} measures different `unit_block` sizes on different layers")
         if None not in sizes:
             out["components"][key]["unit_block"] = known.pop()
-            out["schema_version"] = max(out["schema_version"], UNIT_BLOCK_SCHEMA_VERSION)
     from_document(out, source)
     return out
 

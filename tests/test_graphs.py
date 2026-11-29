@@ -245,7 +245,7 @@ def transfer_op(**value):
             "value": value or {"from": {"graph": "reasoning", "column": "activation"}}}
 
 
-def book_with(tmp_path, stages, *, sets=None, graph=None, version=5, model=MODEL):
+def book_with(tmp_path, stages, *, sets=None, graph=None, version=13, model=MODEL):
     return {"schema_version": version, "name": "transfer", "sets": sets or {},
             "graphs": {"reasoning": write_graph(tmp_path, graph)},
             "treatments": {"transfer": {"model": dict(model), "stages": stages}}}
@@ -257,13 +257,12 @@ def test_a_book_names_graphs_and_its_treatments_apply_them(tmp_path):
         "value": {"from": {"graph": "reasoning", "column": "activation", "baseline": "baseline"},
                   "transform": [{"scale": {"factor": 0.5}}]}}]}])
     book = AddressBook.from_mapping(doc, base_dir=tmp_path)
-    assert book.schema_version == 5 and book.graphs["reasoning"].name == "reasoning" and not book.own_sets
+    assert book.schema_version == 13 and book.graphs["reasoning"].name == "reasoning" and not book.own_sets
     treatment = book.treatments["transfer"]
     first, second = treatment.stages[0].ops
     assert first.target_kind(book) == "graph_nodes" and first.target_of(book) == "value"
     assert second.value.baseline == "baseline" and second.value.source == "graph"
     written = treatment.to_mapping()
-    assert treatment.schema_version == 5
     assert written["stages"][0]["ops"][1]["target"] == {"graph": "reasoning"}
     assert written["stages"][0]["ops"][1]["value"]["from"] == {"graph": "reasoning", "column": "activation",
                                                                 "baseline": "baseline"}
@@ -285,7 +284,7 @@ def test_a_restriction_universe_refuses_execution_passes(tmp_path):
     sets = {"universe": "features:tc & point:resid_post & layers:[1] & units:[7] & passes:2"}
     restrict = {"op": "replace", "target": {"graph": "reasoning", "outside": {"set": "universe", "tokens": "prompt"}},
                 "value": {"dose": 0.0}}
-    doc = book_with(tmp_path, [{"site": SITE, "ops": [restrict]}], sets=sets, version=12)
+    doc = book_with(tmp_path, [{"site": SITE, "ops": [restrict]}], sets=sets)
     with pytest.raises(AddressError, match=r"set `universe` uses `passes`"):
         AddressBook.from_mapping(doc, base_dir=tmp_path)
 
@@ -333,8 +332,7 @@ def test_a_graph_must_pin_the_treatments_model_and_be_reached_at_every_site(tmp_
     _refused(tmp_path, [{"site": SITE, "ops": [transfer_op()]}], "feature nodes at \\['attn.out'\\]", graph=two_sites)
 
 
-def test_graphs_need_book_schema_5_and_cite_a_hash(tmp_path):
-    _refused(tmp_path, [{"site": SITE, "ops": [transfer_op()]}], "needs address book schema 5", version=4)
+def test_graphs_cite_a_hash(tmp_path):
     doc = book_with(tmp_path, [{"site": SITE, "ops": [transfer_op()]}])
     doc["graphs"]["reasoning"]["sha256"] = "0" * 64
     with pytest.raises(AddressError, match="sha256 differs"):
@@ -344,15 +342,12 @@ def test_graphs_need_book_schema_5_and_cite_a_hash(tmp_path):
         AddressBook.from_mapping(doc, base_dir=tmp_path)
     inline = book_with(tmp_path, [{"site": SITE, "ops": [transfer_op()]}])
     inline.pop("schema_version")
-    assert AddressBook.from_mapping(inline, base_dir=tmp_path, inline=True).schema_version == 5
-    assert AddressBook.needed_schema({**inline, "schema_version": 13}, base_dir=tmp_path) == 5
-    pins = {**inline, "requires": {"base_model": dict(MODEL)}}  # pins (8) and graphs (5): the higher one holds both
-    assert AddressBook.needed_schema(pins, base_dir=tmp_path) == 8
+    assert AddressBook.from_mapping(inline, base_dir=tmp_path, inline=True).schema_version == 13
 
 
 def circuits_record(**subsets):
     sections = {"circuits": {"graphs": ["attribution"], **({"subsets": subsets} if subsets is not None else {})}}
-    return SupportRecord.from_mapping({"schema_version": 6, "kind": "support_record", "name": "tracer",
+    return SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "tracer",
                                        "sections": sections})
 
 
@@ -374,28 +369,25 @@ def test_graph_treatments_are_checked_against_circuits_subsets(tmp_path):
     assert any("`block_sparse` featurizer, which is not placed" in r for r in refusals)
     assert any("vector values, which are not applied" in r for r in refusals)
     assert any("restriction (`outside`) is not applied" in r for r in refusals)
-    reads_only = SupportRecord.from_mapping({"schema_version": 2, "kind": "support_record", "name": "reader",
+    reads_only = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "reader",
                                              "sections": {"circuits": {"graphs": ["attribution"]}}})
     assert reads_only.check_treatment(treatment) == [
         "treatment `transfer`: its graph targets need `circuits.subsets`, which this consumer does not declare "
         "(reading graphs is not applying them)"]
-    steering_only = SupportRecord.from_mapping({"schema_version": 2, "kind": "support_record", "name": "steerer",
-                                                "sections": {"steering": {"ops": ["replace"]}}})
+    steering_only = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "steerer",
+                                                "sections": {"treatments": {"ops": ["replace"]}}})
     assert steering_only.check_treatment(treatment) == [
         "treatment `transfer`: `steerer` declares no `circuits` section, so it offers no circuits contract"]
 
 
-def test_subsets_need_support_record_schema_6_and_round_trip():
-    with pytest.raises(ValueError, match="needs support record schema 6"):
-        SupportRecord.from_mapping({"schema_version": 5, "kind": "support_record", "sections": {
-            "circuits": {"subsets": {"ops": ["replace"]}}}})
+def test_subsets_round_trip():
     with pytest.raises(ValueError, match="names \\['nearest'\\]"):
         circuits_record(anchors=["nearest"])
     with pytest.raises(ValueError, match="true or false"):
         circuits_record(complement="yes")
     record = circuits_record(ops=["replace"], anchors=["all"], complement=True)
     written = record.to_mapping()
-    assert written["schema_version"] == 6
+    assert written["schema_version"] == 9
     assert SupportRecord.from_mapping(written).to_mapping() == written
 
 
@@ -406,7 +398,7 @@ def test_a_published_book_lists_its_graph_and_table_and_passes_conformance(tmp_p
     graph.write(src / "reasoning.yaml", threshold=0)
     ref = {"file": "reasoning.yaml", "sha256": _sha256(src / "reasoning.yaml")}
     (src / "book.yaml").write_text(yaml.safe_dump({
-        "schema_version": 5, "name": "transfer", "sets": {}, "graphs": {"reasoning": ref},
+        "schema_version": 13, "name": "transfer", "sets": {}, "graphs": {"reasoning": ref},
         "treatments": {"transfer": {"model": dict(MODEL), "stages": [{"site": SITE, "ops": [transfer_op()]}]}}}))
     manifest = build_manifest(src, [("address_book", "book.yaml")])
     assert [(e.kind, e.path) for e in manifest.documents] == [

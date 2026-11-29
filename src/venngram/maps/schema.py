@@ -33,7 +33,7 @@ component's *kind*. Block-relative rows are keyed ``blocks.{i}.<component>``; a 
 address (``component:mlp.out``) selects the same part on every architecture that has it. Use a vocabulary name when a
 component plays that part, and a name of your own otherwise.
 
-Schema 4 adds a second shape, the **overlay map** (:mod:`~venngram.maps.overlay`): what an adapter or artifact
+A second shape is the **overlay map** (:mod:`~venngram.maps.overlay`): what an adapter or artifact
 library adds to a module tree and the roles its tensors take. :func:`map_from_document` and :func:`load_map` read
 either shape; :func:`from_document` and :func:`load_component_map` read base maps only.
 
@@ -54,7 +54,7 @@ from typing import Any
 import yaml
 
 from venngram.deprecation import VenngramDeprecationWarning
-from venngram.errors import NewerSchemaError
+from venngram.errors import NewerSchemaError, OlderSchemaError
 from venngram.maps.execution import ExecutionMap
 from venngram.maps.overlay import _OVERLAYS, overlay_from_document, OverlayMap
 from venngram.maps.rules import rules_from_document
@@ -90,33 +90,20 @@ LAYOUTS = ("out_in", "in_out")
 #: Attention projections with one contiguous block per head along their unit axis.
 ATTENTION_PROJECTIONS = ("attn.q", "attn.k", "attn.v", "attn.o")
 
-#: The schema this code writes and reads by default. An additive descriptive key (a property, an annotation) never
-#: bumps it, because readers ignore unknown keys of that class; an applicability key (one that changes which rows apply
-#: or how a row resolves, such as a per-row layer predicate or a second block stack) always does, because a reader that
-#: skipped one would resolve the wrong rows silently. 2 added ``kinds``, ``stacks`` and per-row ``layers``; 3 added
-#: per-row ``optional``; 5 added per-row ``layout`` (4 is the schema the overlay shape arrived with);
-#: 6 added per-row ``unit_block``; 7 added ``execution``.
+#: The component map schema this venngram writes and reads, the only one it reads (:mod:`venngram.migrate` brings an
+#: older map current). An additive descriptive key (a property, an annotation) never bumps it, because readers ignore
+#: unknown keys of that class; an applicability key (one that changes which rows apply or how a row resolves, such as a
+#: per-row layer predicate or a second block stack) always does, because a reader that skipped one would resolve the
+#: wrong rows silently.
 COMPONENT_MAP_SCHEMA_VERSION = 7
 
-#: The first schema whose rows may carry ``layout`` (it says which tensor axis a unit index runs along).
-LAYOUT_SCHEMA_VERSION = 5
-
-#: The first schema whose rows may carry ``unit_block``.
-UNIT_BLOCK_SCHEMA_VERSION = 6
-
-#: The first schema with an execution timeline and named sites.
-EXECUTION_SCHEMA_VERSION = 7
-
-#: The oldest schema this code reads. Published maps outlive the code that wrote them, so the reader accepts a window.
-COMPONENT_MAP_SCHEMA_MIN_READABLE = 1
-
 #: The bundled kinds: whether the module returns a tuple whose element 0 is the tensor, and whether it writes to the
-#: residual stream (a sublayer). A schema-2 document may declare further kinds under ``kinds:``.
+#: residual stream (a sublayer). A document may declare further kinds under ``kinds:``.
 KIND_TUPLE_OUTPUT: dict[str, bool] = {
     "block": True, "attn": True, "mlp": False, "norm": False, "linear": False, "embed": False, "unembed": False,
 }
 
-#: The declared property vocabulary (schema 2 ``properties:``; schema 1 spelled it ``facts:``): name -> (rule, type).
+#: The declared property vocabulary (``properties:``): name -> (rule, type).
 #: A ``declared`` property's source is the document; a ``derived`` one's source is the model, and a document value is
 #: a cross-check that :func:`~venngram.maps.check.check_map_against_model` refuses when it disagrees. Unknown names are
 #: ignored: properties describe the architecture and never select rows.
@@ -125,9 +112,6 @@ KNOWN_PROPERTIES: dict[str, tuple[str, type]] = {
     "sublayers": ("declared", list),
     "rmsnorm_offset": ("derived", bool),
 }
-
-#: Keys that change which rows apply or how a row resolves; they exist only from schema 2.
-APPLICABILITY_KEYS = ("kinds", "stacks")
 
 #: The primary block stack's name. Its rows keep the bare ``blocks.{i}`` spelling, and it is the stack an address
 #: without a ``stack`` field means.
@@ -354,13 +338,11 @@ def _schema_version(doc: dict[str, Any], source: str) -> int:
                          f"{COMPONENT_MAP_SCHEMA_VERSION}); a map must say which schema it was written against.")
     if version > COMPONENT_MAP_SCHEMA_VERSION:
         raise NewerSchemaError(f"{source}: component map schema {version} is newer than this venngram reads "
-                               f"({COMPONENT_MAP_SCHEMA_MIN_READABLE}-{COMPONENT_MAP_SCHEMA_VERSION}); upgrade "
-                               "venngram. A newer schema may carry keys that change which rows apply, so it is not "
-                               "guessed at.",
+                               f"({COMPONENT_MAP_SCHEMA_VERSION}); upgrade venngram. A newer schema may carry keys "
+                               "that change which rows apply, so it is not guessed at.",
                                kind="component_map", version=version, newest=COMPONENT_MAP_SCHEMA_VERSION)
-    if version < COMPONENT_MAP_SCHEMA_MIN_READABLE:
-        raise ValueError(f"{source}: component map schema {version} is older than the oldest readable one "
-                         f"({COMPONENT_MAP_SCHEMA_MIN_READABLE}); re-publish the map against a current schema.")
+    if version < COMPONENT_MAP_SCHEMA_VERSION:
+        raise OlderSchemaError(source, kind="component_map", version=version, current=COMPONENT_MAP_SCHEMA_VERSION)
     return version
 
 
@@ -414,8 +396,7 @@ def _stacks(raw: Any, source: str) -> dict[str, str]:
     return stacks
 
 
-def _rows(rows: Any, source: str, kinds: dict[str, KindSpec], stacks: dict[str, str],
-          version: int) -> dict[str, ComponentEntry]:
+def _rows(rows: Any, source: str, kinds: dict[str, KindSpec], stacks: dict[str, str]) -> dict[str, ComponentEntry]:
     if not isinstance(rows, dict):
         raise ValueError(f"{source}: `components` must be a mapping of component path -> {{module, kind}}")
     components: dict[str, ComponentEntry] = {}
@@ -426,17 +407,13 @@ def _rows(rows: Any, source: str, kinds: dict[str, KindSpec], stacks: dict[str, 
         if row["kind"] not in kinds:
             raise ValueError(f"{where}: unknown component kind {row['kind']!r}; expected one of {sorted(kinds)}. A "
                              "kind is refused rather than defaulted, because a guess resolves to a plausible wrong "
-                             "tensor; a schema-2 document may declare a new kind under `kinds:`.")
+                             "tensor; a document may declare a new kind under `kinds:`.")
         layers = None
         if "layers" in row:
-            if version < 2:
-                raise ValueError(f"{where}: `layers` is a schema-2 key (a reader that skipped it would resolve the row "
-                                 "for every layer); declare schema_version: 2")
             layers = RowLayers.parse(row["layers"], where)
         optional = row.get("optional", False)
-        if "optional" in row and (version < 3 or not isinstance(optional, bool)):
-            raise ValueError(f"{where}: `optional` is a schema-3 boolean (a reader that skipped it would expect the "
-                             "row's module on every layer); declare schema_version: 3")
+        if "optional" in row and not isinstance(optional, bool):
+            raise ValueError(f"{where}: `optional` is a boolean, got {optional!r}")
         if optional and "{i}" not in row["module"]:
             raise ValueError(f"{where}: only a block-relative row can be `optional`")
         head, sep, _ = name.partition(".blocks.{i}")
@@ -444,14 +421,12 @@ def _rows(rows: Any, source: str, kinds: dict[str, KindSpec], stacks: dict[str, 
             raise ValueError(f"{where}: names the block stack {head!r}, which the document does not declare under "
                              "`stacks:`")
         layout = row.get("layout")
-        if "layout" in row and (version < LAYOUT_SCHEMA_VERSION or layout not in LAYOUTS):
-            raise ValueError(f"{where}: `layout` is a schema-{LAYOUT_SCHEMA_VERSION} key, one of {list(LAYOUTS)} (a "
-                             "reader that skipped it would index a unit along the wrong axis); declare "
-                             f"schema_version: {LAYOUT_SCHEMA_VERSION}")
+        if "layout" in row and layout not in LAYOUTS:
+            raise ValueError(f"{where}: `layout` is one of {list(LAYOUTS)}, got {layout!r}")
         unit_block = row.get("unit_block")
         if "unit_block" in row:
-            if version < UNIT_BLOCK_SCHEMA_VERSION or type(unit_block) is not int or unit_block <= 0:
-                raise ValueError(f"{where}: `unit_block` is a schema-{UNIT_BLOCK_SCHEMA_VERSION} positive integer")
+            if type(unit_block) is not int or unit_block <= 0:
+                raise ValueError(f"{where}: `unit_block` is a positive integer, got {unit_block!r}")
             if layout is None:
                 raise ValueError(f"{where}: `unit_block` needs a recorded `layout`")
         # A later schema may add descriptive row annotations, which this reader ignores.
@@ -472,30 +447,19 @@ def from_document(doc: Any, source: str = "<document>") -> ComponentMap:
         architecture, rows = doc["architecture"], doc["components"]
     except KeyError as err:
         raise ValueError(f"{source}: component map is missing the {err.args[0]!r} key") from None
-    if version < 2:
-        for key in APPLICABILITY_KEYS:
-            if key in doc:
-                raise ValueError(f"{source}: `{key}` is a schema-2 key (a reader that skipped it would resolve the "
-                                 "wrong rows); declare schema_version: 2")
-        if "properties" in doc:
-            raise ValueError(f"{source}: `properties` is the schema-2 spelling of `facts`; declare schema_version: 2")
-        properties = _properties(doc.get("facts"), source, "facts")
-    else:
-        if "facts" in doc:
-            raise ValueError(f"{source}: `facts` was renamed to `properties` in schema 2")
-        properties = _properties(doc.get("properties"), source, "properties")
+    if "facts" in doc:
+        raise ValueError(f"{source}: `facts` is named `properties`")
+    properties = _properties(doc.get("properties"), source, "properties")
     kinds, stacks = _kinds(doc.get("kinds"), source), _stacks(doc.get("stacks"), source)
-    # `verification:` is descriptive (it selects no rows), so it needs no schema bump; an older reader ignores it
+    # `verification:` is descriptive (it selects no rows), so it needs no schema bump
     verification = doc.get("verification")
     if verification is not None:
         verification = rules_from_document({"name": f"map:{architecture}", **verification}, f"{source}: verification",
                                            section=True)
     execution = None
     if "execution" in doc:
-        if version < EXECUTION_SCHEMA_VERSION:
-            raise ValueError(f"{source}: `execution` needs component map schema {EXECUTION_SCHEMA_VERSION}")
         execution = ExecutionMap.from_mapping(doc["execution"], source)
-    cmap = ComponentMap(architecture=architecture, components=_rows(rows, source, kinds, stacks, version),
+    cmap = ComponentMap(architecture=architecture, components=_rows(rows, source, kinds, stacks),
                         properties=properties, source=source, kinds=kinds, stacks=stacks, schema_version=version,
                         verification=verification,
                         deprecated_since=doc.get("deprecated_since"), replacement=doc.get("replacement"),
@@ -562,14 +526,18 @@ def component_map_for(architecture: str, *, strict: bool = False, cache_only: bo
         venngram.registry.RegistryError: If a registry cannot be read and was never fetched before.
         venngram.errors.CacheMissError: If ``cache_only`` and the caches cannot decide.
     """
-    from venngram.registry import lookup_map, registries
+    from venngram.registry import lookup_map, passed_over_older, registries
 
     cmap = _REGISTRY.get(architecture) or lookup_map(architecture, strict=strict, cache_only=cache_only)
     if cmap is None:
+        older = passed_over_older(architecture)
+        why = (f" The registries index maps for it only at older schemas {older}, and this venngram reads schema "
+               f"{COMPONENT_MAP_SCHEMA_VERSION} only; `python -m venngram.migrate <map> --write` brings one current."
+               if older else "")
         raise KeyError(f"no component map for architecture {architecture!r} registered in this process "
-                       f"({registered_architectures()}) or indexed by the registries {registries()}. Register one with "
-                       "`venngram.maps.register`, draft one with `venngram.maps.drafter.draft_map`, or publish one and "
-                       "add its location to a registry.")
+                       f"({registered_architectures()}) or indexed by the registries {registries()}.{why} Register one "
+                       "with `venngram.maps.register`, draft one with `venngram.maps.drafter.draft_map`, or publish "
+                       "one and add its location to a registry.")
     if strict and cmap.deprecated_since is not None:
         raise ValueError(f"the component map for {architecture!r} is deprecated since {cmap.deprecated_since}"
                          + (f"; use {cmap.replacement!r}" if cmap.replacement else "") + " (refused by strict lookup)")
@@ -591,7 +559,6 @@ def known_architectures() -> list[str]:
 
 __all__ = [
     "BUNDLED_KINDS",
-    "COMPONENT_MAP_SCHEMA_MIN_READABLE",
     "COMPONENT_MAP_SCHEMA_VERSION",
     "component_map_for",
     "ComponentEntry",
@@ -602,7 +569,6 @@ __all__ = [
     "KindSpec",
     "known_architectures",
     "KNOWN_PROPERTIES",
-    "LAYOUT_SCHEMA_VERSION",
     "LAYOUTS",
     "load_component_map",
     "load_map",

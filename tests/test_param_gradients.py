@@ -17,6 +17,7 @@ from test_treatment import CONCEPT, MODEL, read_treatment, treatment_doc
 
 from venngram.book import AddressBook
 from venngram.errors import AddressError
+from venngram.migrate import migrate
 from venngram.ops import check_support, Support
 from venngram.patches import tensor_sha256, write_weight_patch
 from venngram.support import SupportRecord
@@ -30,7 +31,6 @@ GRAD_SETS = {**PARAM_SETS,
 
 def gradients_doc(gradients, *, sets=GRAD_SETS, operands=None, name="g"):
     doc = treatment_doc([], sets, operands=operands, name=name)
-    doc["book"]["schema_version"] = 2
     doc["gradients"] = gradients
     doc.pop("stages")
     return doc
@@ -48,7 +48,7 @@ def test_a_gradients_op_targets_a_tensors_gradient_or_its_units_and_round_trips(
     assert units.target_of(treatment.book) == whole.target_of(treatment.book) == "grad"
     assert units.unit_doses(treatment.book) == {(13, 7): 0.0, (13, 9): 0.0} and treatment.weights == ()
     doc = treatment.to_mapping()
-    assert treatment.schema_version == 4 and "stages" not in doc
+    assert "stages" not in doc
     assert doc["gradients"] == [masked, scale("down_grad", 0.5)]
     assert Treatment.from_mapping(doc, treatment.book).gradients == treatment.gradients
     projected = read_treatment(gradients_doc([{"op": "project", "target": {"set": "down_grad"},
@@ -81,13 +81,10 @@ def test_a_weight_patch_applies_to_a_value_never_to_a_gradient(tmp_path):
         read_treatment(doc, base_dir=tmp_path)
 
 
-def test_a_book_treatment_with_gradients_needs_book_schema_4():
-    book = {**gradients_doc([])["book"], "schema_version": 3,
+def test_a_book_treatment_reads_its_gradients():
+    book = {**gradients_doc([])["book"],
             "treatments": {"damped": {"model": MODEL, "gradients": [scale("neuron_grads", 0.5)]}}}
-    with pytest.raises(AddressError, match="treatments \\[.damped.\\] have `gradients` or a `readout`, which "
-                                           "need address book schema 4"):
-        AddressBook.from_mapping(book)
-    loaded = AddressBook.from_mapping({**book, "schema_version": 4})
+    loaded = AddressBook.from_mapping(book)
     assert loaded.treatments["damped"].gradients[0].target_kind(loaded) == "param_units"
     assert loaded.treatments["damped"].to_mapping()["gradients"] == [scale("neuron_grads", 0.5)]
 
@@ -103,7 +100,7 @@ def test_gradient_ops_from_two_treatments_compose_when_they_commute():
     assert len(Composition((a, c), ordered=True).gradients()) == 2 and Composition((a, c)).weights() == ()
 
 
-def test_a_consumer_declares_the_ops_it_applies_to_parameter_gradients_at_support_record_schema_5():
+def test_a_consumer_declares_the_ops_it_applies_to_parameter_gradients():
     treatment = read_treatment(gradients_doc([scale("neuron_grads", 0.5)]))
     weights_only = Support(ops=frozenset({"scale"}), targets=frozenset({"param", "param_units"}))
     assert check_support(treatment, weights_only) == [
@@ -114,6 +111,4 @@ def test_a_consumer_declares_the_ops_it_applies_to_parameter_gradients_at_suppor
     assert doc["schema_version"] == 9 and doc["sections"]["treatments"]["gradient_ops"] == ["scale"]
     assert SupportRecord.from_mapping(doc).treatments == grads
     old = {"schema_version": 5, "kind": "support_record", "sections": {"steering": doc["sections"]["treatments"]}}
-    assert SupportRecord.from_mapping(old).treatments == grads  # a schema 5 record names the section `steering`
-    with pytest.raises(ValueError, match="`gradient_ops` needs support record schema 5, not 4"):
-        SupportRecord.from_mapping({**old, "schema_version": 4})
+    assert SupportRecord.from_mapping(migrate(old)[0]).treatments == grads  # schema 5 named the section `steering`

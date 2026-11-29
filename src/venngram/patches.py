@@ -58,8 +58,8 @@ import yaml
 from venngram.errors import AddressError
 from venngram.units import _sha256
 
-#: The ``weight_patch`` document schemas this code reads.
-WEIGHT_PATCH_WINDOW = (1, 1)
+#: The ``weight_patch`` schema this venngram writes and reads.
+WEIGHT_PATCH_SCHEMA_VERSION = 1
 
 #: The forms a delta is stored in, with the sidecar keys each holds.
 FORMS: dict[str, tuple[str, ...]] = {"low_rank": ("u", "v"), "sparse": ("indices", "values"), "dense": ("delta",)}
@@ -111,7 +111,7 @@ class WeightPatch:
         return tuple(sum(u[i * r + k] * v[j * r + k] for k in range(r)) for i in range(rows) for j in range(cols))
 
     def to_mapping(self) -> dict[str, Any]:
-        out: dict[str, Any] = {"schema_version": WEIGHT_PATCH_WINDOW[1], "kind": "weight_patch", "name": self.name}
+        out: dict[str, Any] = {"schema_version": WEIGHT_PATCH_SCHEMA_VERSION, "kind": "weight_patch", "name": self.name}
         if self.description is not None:
             out["description"] = self.description
         out.update(target=self.target, shape=list(self.shape), dtype=self.dtype, form=self.form, file=self.file,
@@ -134,12 +134,12 @@ def weight_patch_from_mapping(doc: Any, *, source: str = "<inline>", base_dir: s
 
     if not isinstance(doc, Mapping) or doc.get("kind") != "weight_patch":
         raise AddressError(f"{source}: a weight patch is `kind: weight_patch`.")
-    version, (lo, hi) = doc.get("schema_version"), WEIGHT_PATCH_WINDOW
-    if isinstance(version, int) and not isinstance(version, bool) and version > hi:
-        raise NewerSchemaError(f"{source}: weight_patch schema {version} is newer than this venngram reads ({lo} to "
-                               f"{hi}); upgrade venngram.", kind="weight_patch", version=version, newest=hi)
-    if not isinstance(version, int) or isinstance(version, bool) or version < lo:
-        raise AddressError(f"{source}: this venngram reads weight_patch schemas {lo} to {hi}, got {version!r}.")
+    version, current = doc.get("schema_version"), WEIGHT_PATCH_SCHEMA_VERSION
+    if isinstance(version, int) and not isinstance(version, bool) and version > current:
+        raise NewerSchemaError(f"{source}: weight_patch schema {version} is newer than this venngram reads "
+                               f"({current}); upgrade venngram.", kind="weight_patch", version=version, newest=current)
+    if version != current or isinstance(version, bool):
+        raise AddressError(f"{source}: this venngram reads weight_patch schema {current}, got {version!r}.")
     unknown = sorted(set(doc) - set(_KEYS))
     if unknown:
         raise AddressError(f"{source}: unknown keys {unknown} (known: {list(_KEYS)}).")
@@ -303,5 +303,5 @@ def _read(path: Path, *, sha256: str) -> dict[str, tuple[Any, tuple[int, ...]]]:
     return out
 
 
-__all__ = ["FORMS", "read_weight_patch", "tensor_sha256", "weight_patch_from_mapping", "WEIGHT_PATCH_WINDOW",
+__all__ = ["FORMS", "read_weight_patch", "tensor_sha256", "weight_patch_from_mapping", "WEIGHT_PATCH_SCHEMA_VERSION",
            "WeightPatch", "write_weight_patch"]

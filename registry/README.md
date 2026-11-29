@@ -6,6 +6,7 @@ The canonical seed documents live in the [venngram registry on the Hub](https://
 generated copies whose exact bytes are preserved by `.gitattributes`, not the source to edit when adding an architecture or overlay. They are not package data.
 
 The ordinary suite checks every exported digest before rebuilding a local registry. It uses no Hub requests.
+
 Synthetic documents and module trees exercise the reusable base-map and overlay contracts in
 `tests/map_contracts.py`. The independent expectations detect missing or duplicated ownership, swapped component
 labels, extra adapter tensors and collapsed adapter keys. A small real-library sample exercises fused projections,

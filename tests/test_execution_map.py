@@ -19,7 +19,7 @@ from torch import nn
 
 from venngram import AddressBook, ParamSpace, select
 from venngram.address import parse, to_mapping, to_string
-from venngram.errors import AddressError, AddressUnresolvable
+from venngram.errors import AddressError, AddressUnresolvable, OlderSchemaError
 from venngram.maps import LayerVisit, MapStructure, from_document
 from venngram.maps.drafter import map_document
 from venngram.maps.verification import check_execution
@@ -106,9 +106,7 @@ def test_book_sets_keep_passes_and_allow_set_algebra(document):
     expr = parse("point:state.enter & layers:12 & passes:2")
     assert parse(to_mapping(expr)) == parse(to_string(expr)) == expr
     sets = {"entered": to_mapping(expr), "active": "point:state.active & layers:12"}
-    with pytest.raises(AddressError, match="schema 12"):
-        AddressBook.from_mapping({"schema_version": 11, "sets": sets})
-    book = AddressBook.from_mapping({"schema_version": 12, "sets": sets})
+    book = AddressBook.from_mapping({"schema_version": 13, "sets": sets})
     execution = from_document(document).execution
     resolved = execution.resolve("(@active & passes:2) | @entered", book.sets())
     assert {s.point for s in resolved} == {"state.enter", "state.active"}
@@ -124,7 +122,7 @@ def test_book_sets_keep_passes_and_allow_set_algebra(document):
     "@loop",
 ])
 def test_treatment_rejects_execution_passes_in_its_target(target):
-    book = {"schema_version": 12, "sets": {"target": target,
+    book = {"schema_version": 13, "sets": {"target": target,
             "loop": "point:resid_post & layers:[12] & units:[5] & passes:2"}, "treatments": {
                 "edit": {"model": {"id": "example/model", "revision": "pinned"}, "stages": [{"site": "resid_post",
                          "ops": [{"op": "add", "target": {"set": "target"}, "value": {"dose": 1.0}}]}]}}}
@@ -133,7 +131,7 @@ def test_treatment_rejects_execution_passes_in_its_target(target):
 
 
 def test_treatment_rejects_execution_passes_in_a_path_waypoint():
-    book = {"schema_version": 12,
+    book = {"schema_version": 13,
             "sets": {"p": {"path": ["component:embed", "point:state.active & layers:12 & passes:2"]}},
             "treatments": {"cut": {"model": {"id": "example/model", "revision": "pinned"},
                                    "gradients": [{"op": "stop", "target": {"set": "p"}}]}}}
@@ -142,7 +140,7 @@ def test_treatment_rejects_execution_passes_in_a_path_waypoint():
 
 
 def test_invalid_map_timeline_is_refused(document):
-    with pytest.raises(ValueError, match="schema 7"):
+    with pytest.raises(OlderSchemaError, match="component map is schema 6, older"):
         from_document({**document, "schema_version": 6})
     corrupt = deepcopy(document)
     corrupt["execution"]["loops"].append({"start": 10, "stop": 13, "passes": 2})

@@ -8,7 +8,7 @@ torch = pytest.importorskip("torch")
 from test_maps import CONFIGS, tiny  # noqa: E402
 
 from venngram.maps import component_map_for, known_architectures  # noqa: E402
-from venngram.maps.schema import from_document  # noqa: E402
+from venngram.maps.schema import COMPONENT_MAP_SCHEMA_VERSION, from_document  # noqa: E402
 from venngram.maps.drafter import (bundled_drafting_rules, draft_map, draft_with_model, DraftingRules,  # noqa: E402
                                    map_document, mine_rules, ModuleTreeSource)
 from venngram.registry import mined_rules  # noqa: E402
@@ -96,6 +96,7 @@ def test_model_assisted_drafting_is_checked_deterministically():
 
     cmap, problems = draft_with_model(model, complete)
     assert "Registry digest" in prompts[0] and "q_proj" in prompts[0] and cmap.properties["drafted_by"] == "model"
+    assert "schema_version 7" in prompts[0] and cmap.schema_version == 7
     assert problems and all(p.row == "blocks.{i}.mystery" for p in problems)  # one problem per layer
     with pytest.raises(SourceError, match="not a readable component map"):
         draft_with_model(model, lambda prompt: "components: [not, a, map]")
@@ -108,6 +109,8 @@ def test_the_drafter_is_a_map_source():
         assert provenance.source == "module_tree" and cmap.properties["draft"] is True
         doc = map_document(cmap, provenance)  # what a published map records about what derived it
         assert doc["provenance"] == {"kind": "map_source", "source": "module_tree", "version": "2"}
+        assert not any("layout" in row or "unit_block" in row for row in doc["components"].values())
+        assert doc["schema_version"] == COMPONENT_MAP_SCHEMA_VERSION == 7  # current, whatever the rows record
         read = from_document(yaml.safe_load(yaml.safe_dump(doc, sort_keys=False)))
         assert read.properties == cmap.properties and read.properties["draft"] is True
         assert read.components == cmap.components and "provenance" not in map_document(cmap)

@@ -1,7 +1,8 @@
 # Versions and evolution
 
 Published documents outlive the venngram that wrote them, so every document kind carries one integer
-`schema_version`. These are the current versions; a reader refuses a document newer than the version it knows:
+`schema_version`. These are the current versions. A reader reads only its kind's current version, and a writer always
+stamps it:
 
 | kind | schema version |
 | --- | --- |
@@ -19,20 +20,25 @@ Published documents outlive the venngram that wrote them, so every document kind
 | registry index header (`index`) | 1 |
 | manifest (`venngram.yaml`) | 1 |
 
-**Too new, too old, malformed.** Each is refused by name, with its own message. A document newer than the reader is a
-`venngram.NewerSchemaError` (a `ValueError`; for books, graph subsets and unit tables also an `AddressError`), so code
-that serves documents from shared places can tell it apart from a broken one. Registry lookups do exactly that: a
-registry may hold documents written for a newer venngram, and a lookup passes over them with a warning and serves the
-best one it reads, while a malformed document of a schema it reads still fails. Each index row records its document's
-schema, so a newer one is passed over without being fetched.
+**Too old, too new, malformed.** Each is refused by name, with its own message. A document older than the current
+version is a `venngram.OlderSchemaError` naming the document, its kind, the version found, the current version and the
+command that brings it current (`python -m venngram.migrate <file> --write`). A document newer than the reader is a
+`venngram.NewerSchemaError`. Both are `ValueError`s (for address books, graph subsets, unit tables and unit set
+sidecars, also `AddressError`s), so code that serves documents from shared places can tell them apart from a broken
+one. Registry lookups do exactly that: a registry may hold documents written for a newer venngram, and keep older ones
+for the venngrams that still read them, so a lookup passes over every row of another schema and serves the best one at
+its own. It warns once for each newer document and passes over an older one quietly. When nothing at its own schema
+serves an architecture, the lookup fails by name and says which older schemas it passed over. A malformed document of
+the schema it reads still fails. Each index row records its document's schema, so a document of another schema is
+passed over without being fetched.
 
 **What bumps a version.** A key a reader may ignore without misreading the document (a description, an annotation)
 never does, where the kind ignores unknown keys. A key that changes what a document selects or how a row resolves
 always does, since a reader that skipped it would resolve the wrong thing silently. Where a kind refuses unknown keys,
 any new key bumps it.
 
-**Compatibility in 0.1.** Committed: each kind's schema version above (a 0.1 reader reads it and refuses a newer one
-as newer), the address grammar's string and mapping forms, and support-record checking (a consumer's refusals are
+**Compatibility in 0.1.** Committed: each kind's schema version above (a 0.1 reader reads it, refuses an older one as
+too old and a newer one as newer), the address grammar's string and mapping forms, and support-record checking (a consumer's refusals are
 reported by name before anything runs). Experimental: the rest of the Python API, as the warning on every module
 says; it may change in any 0.x release. A consumer pins a compatible-release range (`venngram>=0.1,<0.2`), declares
 what it honours in its own support record, and checks published documents with `python -m venngram.conformance`.
@@ -45,9 +51,12 @@ VenngramError` catches them all; `venngram.tuning.Unresolvable` is also an `Addr
 seen through a view.
 
 **Migration.** `python -m venngram.migrate <document> [--write]` rewrites a document to its kind's current schema and
-reads the result back.
+reads the result back with the kind's reader. It is the one place that still understands the older schemas a
+pre-release venngram wrote, so it is how such a document is brought current; no reader accepts one. A unit set
+sidecar (`.safetensors`) migrates the same way, and an address book migrated with `--write` rewrites the older
+sidecars it cites and cites their new sha256.
 
-**Deprecation.** One cycle for a document schema, an API name or a vocabulary name (`venngram.deprecation`): a name
+**Deprecation.** One cycle for an API name or a vocabulary name (`venngram.deprecation`): a name
 deprecated in `0.N` warns (a `VenngramDeprecationWarning`) through `0.N` and is refused in `0.N+1`, by name and with
 its replacement; from 1.0 it warns for one full minor version. `VENNGRAM_STRICT=1`, or `with
 venngram.deprecation.strict():`, turns every such warning into an error.

@@ -22,7 +22,7 @@ def book_doc(sets, model=MODEL):
                          "units": {k: sorted(v) for k, v in sorted(units.items())}}
         else:
             out[name] = units
-    return {"schema_version": 1, "name": "book", "portability": "checkpoint",
+    return {"schema_version": 13, "name": "book", "portability": "checkpoint",
             "applies_to": {"models": [{"id": model["id"], "revision": model["revision"]}]}, "sets": out}
 
 
@@ -85,9 +85,8 @@ UNIT_SETS = {"a": {12: [1, 2, 3]}, "b": {12: [3, 4]}, "c": {14: [5, 6]}, "ctl": 
 
 
 def composed(stages, sets, **kwargs):
-    """A treatment over a book of schema 2 (the composition tests also use ``of``)."""
+    """A treatment over a book (the composition tests also use ``of``)."""
     doc = treatment_doc(stages, sets, **kwargs)
-    doc["book"]["schema_version"] = 2
     return read_treatment(doc, source=kwargs.get("name", "<inline>"))
 
 
@@ -118,7 +117,8 @@ def test_a_composed_unit_target_takes_per_unit_doses_commutes_when_disjoint_and_
         {"op": "scale", "target": {"set": "rest"}, "value": {"dose": 2.0}}]}], sets, name="s")
     (stage,) = compose([treatment, scaled])
     assert stage.unit_doses("add") == {(12, 3): 2.0} and stage.unit_doses("scale") == {(12, 1): 2.0, (12, 2): 2.0}
-    grads = composed([add("g", {"dose": 1.0})], {**UNIT_SETS, "g": "(@a & @b) & of:grad"})
+    grads = composed([{**add("g", {"dose": 1.0}), "readout": {"terms": [{"reduce": "sum", "set": "a"}]}}],
+                     {**UNIT_SETS, "g": "(@a & @b) & of:grad"})
     assert grads.stages[0].ops[0].target_of(grads.book) == "grad"
     assert grads.stages[0].ops[0].unit_doses(grads.book) == {(12, 3): 1.0}
     values_only = Support(ops=frozenset({"add"}), targets=frozenset({"units"}))
@@ -213,7 +213,6 @@ def test_malformed_target_is_refused_in_every_op_section(target, section, in_boo
     elif section == "gradients":
         address["of"] = "grad"
     doc = treatment_doc([], sets={"selected": address})
-    doc["book"]["schema_version"] = 4
     op = {"op": "replace", "target": target, "value": {"dose": 0.0}}
     doc[section] = [{"site": "mlp.out.hook_in", "ops": [op]}] if section == "stages" else [op]
     if in_book:
@@ -361,10 +360,10 @@ def test_a_book_carries_its_treatments_by_name():
     again = Treatment.from_mapping(steer.to_mapping(), book, name="steer")
     assert again.to_mapping() == steer.to_mapping() and again.stages == steer.stages
     assert "treatments" not in book.extra and "book" not in steer.to_mapping()
-    adds = SupportRecord.from_mapping({"schema_version": 2, "kind": "support_record", "name": "adds",
-                                       "sections": {"steering": {"ops": ["add"]}}})
-    scales = SupportRecord.from_mapping({"schema_version": 2, "kind": "support_record", "name": "scales",
-                                         "sections": {"steering": {"ops": ["scale"]}}})
+    adds = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "adds",
+                                       "sections": {"treatments": {"ops": ["add"]}}})
+    scales = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "scales",
+                                         "sections": {"treatments": {"ops": ["scale"]}}})
     assert adds.check_treatments(book) == []
     assert scales.check_treatments(book) and scales.check_treatments(book)[0].startswith("treatment `steer`: ")
 

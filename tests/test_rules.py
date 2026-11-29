@@ -85,7 +85,7 @@ def parallel_doc(verification=None):
             "blocks.{i}.attn.q": ("blocks.{i}.q", "linear"), "blocks.{i}.attn.o": ("blocks.{i}.o", "linear"),
             "blocks.{i}.ln2": ("blocks.{i}.ln_mlp", "norm"), "blocks.{i}.mlp.in": ("blocks.{i}.up", "linear"),
             "blocks.{i}.mlp.out": ("blocks.{i}.down", "linear")}
-    doc = {"schema_version": 2, "architecture": "Parallel",
+    doc = {"schema_version": 7, "architecture": "Parallel",
            "components": {k: {"module": m, "kind": kind} for k, (m, kind) in rows.items()}}
     return from_document({**doc, "verification": verification} if verification else doc)
 

@@ -28,7 +28,7 @@ document of **sections**, one per contract the consumer offers, and it opts in t
         targets: [param]
         units: grad-mask               # none | unit-adapter | grad-mask
         naming_schemes: [physical]
-      treatments: {ops: [add, scale]}  # treatments (schema 1's fields)
+      treatments: {ops: [add, scale]}  # treatments (venngram.ops.Support's fields)
     extensions:                        # sections defined outside venngram
       acme.probes: {schema: "hub-model:acme/probe-support:schema.yaml", description: probe heads}
 
@@ -39,7 +39,7 @@ document of **sections**, one per contract the consumer offers, and it opts in t
   ``gradients`` ops while tuning;
 - ``tuning``: address books whose sets select tensors to tune (:class:`TuningSupport`);
 - ``circuits``: traced or validated circuits, attribution graphs in general (:class:`CircuitSupport`), and, under
-  ``subsets`` (schema 6), the treatments over graph subsets it applies (:class:`SubsetSupport`). This section is a
+  ``subsets``, the treatments over graph subsets it applies (:class:`SubsetSupport`). This section is a
   prototype: its vocabulary is expected to change as circuit documents are defined;
 - ``formats``: the foreign formats a package translates into venngram documents, and where to install it from
   (:class:`FormatSupport`), so a reader can say how to read a foreign document without running anything.
@@ -53,13 +53,10 @@ naming it) and kept, unparsed, in :attr:`SupportRecord.skipped`. A section defin
 (``<owner>.<name>``) and declared under ``extensions`` with the schema that defines it; code that understands it
 registers a parser (:func:`register_support_section`), and the section is then parsed like a core one.
 
-**Renamed in schema 9** (:data:`TREATMENTS_SCHEMA`): the ``steering`` section is ``treatments``, and the ``circuits``
-section's ``evidence`` is ``levels``. A record of schema 1 to 8 still reads, its old names through an alias table with a
-:class:`~venngram.deprecation.VenngramDeprecationWarning`; a schema 9 record using an old name is refused by name.
-Schema 9 also adds the ``grad-mask`` unit pattern (:data:`UNIT_PATTERNS`).
-
-**Schema 1** records (a ``steering`` contract written at the top level) still read, as a record with only a
-``treatments`` section.
+**Versions.** This venngram reads one support record schema, the current one (:data:`SCHEMA_VERSION`), and writes
+it. A record of an older schema is refused as too old (:class:`~venngram.errors.OlderSchemaError`), and
+``python -m venngram.migrate <record> --write`` brings it current (:mod:`venngram.migrate`); a newer one is refused as
+newer (:class:`~venngram.errors.NewerSchemaError`).
 
 .. warning:: This is an experimental API and may change in a future release.
 """
@@ -74,34 +71,14 @@ import yaml
 
 from venngram.address import FIELDS, references, TARGETS, terms
 from venngram.book import AddressBook, PIN_KEYS, PORTABILITY, STRUCTURE_LEVELS
-from venngram.deprecation import deprecated
-from venngram.errors import NewerSchemaError
-from venngram.ops import check_support, PARAM_TARGETS, Support
+from venngram.errors import NewerSchemaError, OlderSchemaError
+from venngram.ops import check_support, Support
 from venngram.resolve import _of_values, _split, GRADIENT_FORMS, gradient_forms
 
-SCHEMA_VERSION = 2
-SCHEMA_WINDOW = (1, 9)
-#: The first schema whose ``treatments`` section (``steering`` before schema 9) may declare ``of`` (a key older
-#: readers refuse).
-OF_SCHEMA = 3
-#: The first schema whose ``treatments`` section may declare a parameter target (``param``, ``param_units``).
-PARAM_SCHEMA = 4
-#: The first schema whose ``tuning`` section may declare ``gradients`` (the gradient readings it honours) and whose
-#: ``treatments`` section may declare ``gradient_ops`` (the ops it applies to parameter gradients) and ``readouts`` (the
-#: reductions it computes a readout with).
-GRADIENTS_SCHEMA = 5
-#: The first schema whose ``circuits`` section may declare ``subsets`` (the graph subset treatments it applies).
-SUBSETS_SCHEMA = 6
-#: The first schema whose ``tuning`` section may declare ``pins`` (that it checks a book's model pins).
-PINS_SCHEMA = 7
-#: The first schema whose ``treatments`` section may declare ``routes`` (the path waypoint kinds it places).
-ROUTES_SCHEMA = 8
-#: The first schema whose treatments section is named ``treatments`` (``steering`` before), whose ``circuits`` section
-#: names its ``levels`` (``evidence`` before), and whose ``tuning`` section may declare ``units: grad-mask``.
-TREATMENTS_SCHEMA = 9
+#: The support record schema this venngram writes and reads, the only one it reads (:mod:`venngram.migrate` brings an
+#: older record current).
+SCHEMA_VERSION = 9
 CORE_SECTIONS = ("treatments", "tuning", "circuits", "formats")
-#: The section names a schema 1 to 8 record may use, read as their schema 9 names with a deprecation warning.
-SECTION_ALIASES = {"steering": "treatments"}
 #: How a tuning consumer honours a unit set: ``none`` (it refuses them), ``unit-adapter`` (through a module whose
 #: parameters are per-unit values) or ``grad-mask`` (only under ``of: grad``, masking each tensor's gradient).
 UNIT_PATTERNS = ("none", "unit-adapter", "grad-mask")
@@ -146,7 +123,7 @@ class TuningSupport:
         units: How it tunes a unit set: ``none`` (it refuses unit sets), ``unit-adapter`` (a module whose parameters
             are per-unit values, so the units are tuned through that module's tensors) or ``grad-mask`` (a unit set
             only under ``of: grad``, masking each selected tensor's gradient to those units; a unit set read as values
-            is refused). ``grad-mask`` needs schema 9.
+            is refused).
         naming_schemes: The naming schemes its views provide; a book whose ``requires.naming_scheme`` is another is
             refused.
         gradients: The gradient readings it honours beyond one ``of`` per set and one mask per conjunction
@@ -157,7 +134,7 @@ class TuningSupport:
         portability: The book portabilities it accepts.
         pins: Whether it checks the models a book pins in its ``requires`` (``base_model``, ``latent_models``)
             against the ones it loaded, with :meth:`venngram.AddressBook.check_pins`. A book that pins them is refused
-            by a consumer that does not (schema 7).
+            by a consumer that does not.
     """
 
     fields: frozenset[str] = frozenset(f for f in FIELDS if f not in ("of", "axis", "passes"))
@@ -473,8 +450,7 @@ class CircuitSupport:
         graphs: The graph kinds it reads (``attribution``; others as they are defined).
         nodes: The node kinds it honours (see :data:`CIRCUIT_NODES`).
         features: The feature sources its feature nodes may come from (``transcoder``, ``clt``, ``sae``; any name).
-        levels: The processing levels of the graphs it accepts (see :data:`CIRCUIT_LEVELS`); ``evidence`` before
-            schema 9.
+        levels: The processing levels of the graphs it accepts (see :data:`CIRCUIT_LEVELS`).
         subsets: The treatments over graph subsets it applies (``None``: none; reading graphs is not permission to
             apply treatments over them).
     """
@@ -492,8 +468,6 @@ class CircuitSupport:
         Raises:
             ValueError: If the section has unknown keys or names a node kind or level venngram does not define.
         """
-        if isinstance(doc, Mapping) and "evidence" in doc:
-            raise ValueError(f"{source}: `evidence` is named `levels` from support record schema {TREATMENTS_SCHEMA}.")
         rest = {k: v for k, v in doc.items() if k != "subsets"} if isinstance(doc, Mapping) else doc
         subsets = SubsetSupport.from_mapping(doc["subsets"], source=f"{source}: subsets") \
             if isinstance(doc, Mapping) and "subsets" in doc else None
@@ -571,7 +545,7 @@ class FormatSupport:
 def _treatments(doc: Any, *, source: str) -> Support:
     if not isinstance(doc, Mapping):
         raise ValueError(f"{source}: a section is a mapping, got {type(doc).__name__}.")
-    return Support.from_mapping({"schema_version": 1, "kind": "support_record", **doc}, source=source)
+    return Support.from_mapping(doc, source=source)
 
 
 #: Parsers by section type: the section's mapping -> its parsed contract.
@@ -587,7 +561,7 @@ def register_support_section(name: str, parser: Callable[..., Any], *, replace: 
     Raises:
         ValueError: If ``name`` is a core section or is not namespaced, or is registered and ``replace`` is false.
     """
-    if name in CORE_SECTIONS or name in SECTION_ALIASES or not _EXTENSION_NAME.fullmatch(name):
+    if name in CORE_SECTIONS or not _EXTENSION_NAME.fullmatch(name):
         raise ValueError(f"`{name}`: an extension section is namespaced, `<owner>.<name>` in lowercase, and is not one"
                          f" of venngram's core sections {list(CORE_SECTIONS)}.")
     if name in _SECTIONS and not replace:
@@ -635,36 +609,28 @@ class SupportRecord:
 
     @classmethod
     def from_mapping(cls, doc: Any, *, source: str = "<inline>") -> "SupportRecord":
-        """Read a ``support_record`` document (schema 1 to 9; see the module docs for the schema 9 renames).
+        """Read a ``support_record`` document of the current schema (:data:`SCHEMA_VERSION`).
 
         Raises:
-            ValueError: If the document is not a ``support_record`` in the schema window, has unknown top-level keys,
-                declares a malformed extension, or a section this reader parses is malformed.
+            OlderSchemaError: If the record is of an older schema (:mod:`venngram.migrate` brings it current).
+            NewerSchemaError: If it is of a newer schema than this venngram reads.
+            ValueError: If the document is not a ``support_record``, has unknown top-level keys, declares a malformed
+                extension, or a section this reader parses is malformed.
         """
         if not isinstance(doc, Mapping) or doc.get("kind") != "support_record":
             raise ValueError(f"{source}: a support record is `kind: support_record`.")
         version = doc.get("schema_version")
-        if isinstance(version, int) and not isinstance(version, bool) and version > SCHEMA_WINDOW[1]:
+        if not isinstance(version, int) or isinstance(version, bool):
+            raise ValueError(f"{source}: `schema_version` is required and is an integer (currently {SCHEMA_VERSION}), "
+                             f"got {version!r}.")
+        if version > SCHEMA_VERSION:
             raise NewerSchemaError(f"{source}: support record schema {version} is newer than this venngram reads "
-                                   f"({SCHEMA_WINDOW[0]} to {SCHEMA_WINDOW[1]}); upgrade venngram.",
-                                   kind="support_record", version=version, newest=SCHEMA_WINDOW[1])
-        if not isinstance(version, int) or not SCHEMA_WINDOW[0] <= version <= SCHEMA_WINDOW[1]:
-            raise ValueError(f"{source}: this venngram reads support record schemas {SCHEMA_WINDOW[0]} to "
-                             f"{SCHEMA_WINDOW[1]}, got {version!r}.")
+                                   f"({SCHEMA_VERSION}); upgrade venngram.", kind="support_record", version=version,
+                                   newest=SCHEMA_VERSION)
+        if version < SCHEMA_VERSION:
+            raise OlderSchemaError(source, kind="support_record", version=version, current=SCHEMA_VERSION)
         name = doc.get("name")
         name = str(name) if name is not None else None
-        if version == 1:
-            if "of" in doc:
-                raise ValueError(f"{source}: `of` is declared in the `treatments` section of a schema {OF_SCHEMA} "
-                                 "record, not at the top level of a schema 1 one.")
-            if _param_targets(doc):
-                raise ValueError(f"{source}: a parameter target is declared in the `treatments` section of a schema "
-                                 f"{PARAM_SCHEMA} record, not at the top level of a schema 1 one.")
-            for key in ("gradient_ops", "readouts"):
-                if key in doc:
-                    raise ValueError(f"{source}: `{key}` is declared in the `treatments` section of a schema "
-                                     f"{GRADIENTS_SCHEMA} record, not at the top level of a schema 1 one.")
-            return cls(name=name, sections={"treatments": Support.from_mapping(doc, source=source)})
         unknown = sorted(set(doc) - set(_TOP_KEYS))
         if unknown:
             raise ValueError(f"{source}: unknown support record keys {unknown}; contracts go under `sections`.")
@@ -677,39 +643,9 @@ class SupportRecord:
         skipped: dict[str, Any] = {}
         for kind, body in raw.items():
             where = f"{source}: section `{kind}`"
-            kind, body = _renamed(kind, body, version, where)
-            if kind in sections:
-                raise ValueError(f"{where}: the record declares its `{kind}` section twice (once by its schema 1 to 8 "
-                                 "name).")
+            if kind == "steering":
+                raise ValueError(f"{where}: the section is named `treatments`.")
             if kind in _SECTIONS:
-                if kind == "treatments" and isinstance(body, Mapping) and "of" in body and version < OF_SCHEMA:
-                    raise ValueError(f"{where}: `of` needs support record schema {OF_SCHEMA}, not {version}: an older "
-                                     "venngram would refuse the record by name rather than pass over it.")
-                if kind == "treatments" and isinstance(body, Mapping) and "routes" in body and \
-                        version < ROUTES_SCHEMA:
-                    raise ValueError(f"{where}: `routes` needs support record schema {ROUTES_SCHEMA}, not {version}: "
-                                     "an older venngram would refuse the record by name rather than pass over it.")
-                if kind == "tuning" and isinstance(body, Mapping) and "pins" in body and version < PINS_SCHEMA:
-                    raise ValueError(f"{where}: `pins` needs support record schema {PINS_SCHEMA}, not {version}: an "
-                                     "older venngram would refuse the record by name rather than pass over it.")
-                keys = {"tuning": ("gradients",), "treatments": ("gradient_ops", "readouts")}.get(kind, ())
-                for key in keys:
-                    if isinstance(body, Mapping) and key in body and version < GRADIENTS_SCHEMA:
-                        raise ValueError(f"{where}: `{key}` needs support record schema {GRADIENTS_SCHEMA}, not "
-                                         f"{version}: an older venngram would refuse the record by name rather than "
-                                         "pass over it.")
-                if kind == "circuits" and isinstance(body, Mapping) and "subsets" in body and version < SUBSETS_SCHEMA:
-                    raise ValueError(f"{where}: `subsets` needs support record schema {SUBSETS_SCHEMA}, not {version}: "
-                                     "an older venngram would refuse the record by name rather than pass over it.")
-                if kind == "treatments" and _param_targets(body) and version < PARAM_SCHEMA:
-                    raise ValueError(f"{where}: the parameter targets {_param_targets(body)} need support record "
-                                     f"schema {PARAM_SCHEMA}, not {version}: an older venngram would refuse the record "
-                                     "by name rather than pass over it.")
-                if kind == "tuning" and isinstance(body, Mapping) and body.get("units") == "grad-mask" and \
-                        version < TREATMENTS_SCHEMA:
-                    raise ValueError(f"{where}: `units: grad-mask` needs support record schema {TREATMENTS_SCHEMA}, "
-                                     f"not {version}: an older venngram would refuse the record by name rather than "
-                                     "pass over it.")
                 sections[kind] = _SECTIONS[kind](body, source=where)
                 continue
             if kind in extensions:
@@ -744,11 +680,8 @@ class SupportRecord:
             return cls.from_mapping(yaml.safe_load(fh), source=str(path))
 
     def to_mapping(self) -> dict[str, Any]:
-        """The record as a document of the first schema its declarations need: 9 (:data:`TREATMENTS_SCHEMA`) when it
-        has a ``treatments`` section, a ``circuits`` section declaring ``levels`` or a ``tuning`` section declaring
-        ``units: grad-mask``, since those names are schema 9's; otherwise 2, or 5 when its tuning section declares
-        ``gradients``, 6 when its circuits section declares ``subsets``, 7 when its tuning section declares ``pins``
-        (skipped sections are written back as they were read)."""
+        """The record as a document of the current schema (:data:`SCHEMA_VERSION`); skipped sections are written
+        back as they were read."""
         sections: dict[str, Any] = {}
         for kind, contract in self.sections.items():
             if isinstance(contract, Support):
@@ -758,16 +691,7 @@ class SupportRecord:
             else:
                 raise ValueError(f"section `{kind}` ({type(contract).__name__}) has no `to_mapping`.")
         sections.update(self.skipped)
-        contracts = list(self.sections.values())
-        needs_names = any(isinstance(c, Support) for c in contracts) or any(
-            isinstance(c, CircuitSupport) and c.levels is not None for c in contracts) or any(
-            isinstance(c, TuningSupport) and c.units == "grad-mask" for c in contracts)
-        needs_gradients = any(isinstance(c, TuningSupport) and c.gradients for c in contracts)
-        needs_subsets = any(isinstance(c, CircuitSupport) and c.subsets is not None for c in contracts)
-        needs_pins = any(isinstance(c, TuningSupport) and c.pins for c in contracts)
-        version = TREATMENTS_SCHEMA if needs_names else PINS_SCHEMA if needs_pins else \
-            SUBSETS_SCHEMA if needs_subsets else GRADIENTS_SCHEMA if needs_gradients else SCHEMA_VERSION
-        out: dict[str, Any] = {"schema_version": version, "kind": "support_record"}
+        out: dict[str, Any] = {"schema_version": SCHEMA_VERSION, "kind": "support_record"}
         if self.name is not None:
             out["name"] = self.name
         if self.description is not None:
@@ -814,36 +738,6 @@ class SupportRecord:
         return out
 
 
-def _param_targets(body: Any) -> list[str]:
-    targets = body.get("targets") if isinstance(body, Mapping) else None
-    return sorted(set(targets) & set(PARAM_TARGETS)) if isinstance(targets, list) else []
-
-
-def _renamed(kind: Any, body: Any, version: int, where: str) -> tuple[Any, Any]:
-    """A section's schema 9 name and body: a schema 1 to 8 record's old names are read through
-    :data:`SECTION_ALIASES` (and ``circuits.evidence`` as ``levels``) with a deprecation warning, and refused in a
-    schema 9 one; a schema 9 name in an older record is refused, since an older reader would skip it."""
-    if kind in SECTION_ALIASES:
-        new = SECTION_ALIASES[kind]
-        if version >= TREATMENTS_SCHEMA:
-            raise ValueError(f"{where}: the section is named `{new}` from support record schema {TREATMENTS_SCHEMA}.")
-        deprecated("support record section", kind, since="0.1", removed_in="0.2", replacement=f"`{new}`", stacklevel=4)
-        kind = new
-    elif kind in SECTION_ALIASES.values() and version < TREATMENTS_SCHEMA:
-        old = next(k for k, v in SECTION_ALIASES.items() if v == kind)
-        raise ValueError(f"{where}: `{kind}` needs support record schema {TREATMENTS_SCHEMA}, not {version} (a schema "
-                         f"{version} record names it `{old}`).")
-    if kind == "circuits" and isinstance(body, Mapping):
-        if version < TREATMENTS_SCHEMA and "levels" in body:
-            raise ValueError(f"{where}: `levels` needs support record schema {TREATMENTS_SCHEMA}, not {version} (a "
-                             f"schema {version} record names it `evidence`).")
-        if version < TREATMENTS_SCHEMA and "evidence" in body:
-            deprecated("support record key", "circuits.evidence", since="0.1", removed_in="0.2",
-                       replacement="`circuits.levels`", stacklevel=4)
-            body = {("levels" if k == "evidence" else k): v for k, v in body.items()}
-    return kind, body
-
-
 def _treatments_mapping(s: Support) -> dict[str, Any]:
     out: dict[str, Any] = {"ops": sorted(s.ops)}
     for key in ("targets", "tokens", "values", "transforms", "bases"):
@@ -879,18 +773,12 @@ __all__ = [
     "CircuitSupport",
     "CORE_SECTIONS",
     "FormatSupport",
-    "PINS_SCHEMA",
-    "ROUTES_SCHEMA",
     "register_support_section",
     "SCHEMA_VERSION",
-    "SCHEMA_WINDOW",
-    "SECTION_ALIASES",
     "SUBSET_VALUES",
-    "SUBSETS_SCHEMA",
     "SubsetSupport",
     "support_sections",
     "SupportRecord",
-    "TREATMENTS_SCHEMA",
     "TuningSupport",
     "UNIT_PATTERNS",
     "UnknownSupportSectionWarning",

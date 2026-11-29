@@ -97,7 +97,7 @@ def test_a_wrong_map_is_refused_naming_every_problem():
 
 def test_a_layer_predicate_is_checked_both_ways():
     model = tiny("LlamaForCausalLM")
-    doc = {"schema_version": 2, "architecture": "X", "components": {
+    doc = {"schema_version": 7, "architecture": "X", "components": {
         "blocks.{i}": {"module": "model.layers.{i}", "kind": "block"},
         "blocks.{i}.attn": {"module": "model.layers.{i}.self_attn", "kind": "attn", "layers": "odd"}}}
     problems = check_map_against_model(from_document(doc), model)
@@ -107,17 +107,17 @@ def test_a_layer_predicate_is_checked_both_ways():
 @pytest.mark.parametrize("doc, match", [
     ({"architecture": "X", "components": {}}, "integer `schema_version`"),
     ({"schema_version": 99, "architecture": "X", "components": {}}, "newer than this venngram"),
-    ({"schema_version": 1, "architecture": "X", "components": {"embed": {"module": "e", "kind": "nope"}}},
+    ({"schema_version": 7, "architecture": "X", "components": {"embed": {"module": "e", "kind": "nope"}}},
      "unknown component kind"),
-    ({"schema_version": 1, "architecture": "X", "components": {"embed": {"module": "e", "kind": "embed",
-                                                                          "layers": "odd"}}}, "schema-2 key"),
-    ({"schema_version": 1, "architecture": "X", "stacks": {"v": {"module": "v.{i}"}}, "components": {}},
-     "schema-2 key"),
-    ({"schema_version": 2, "architecture": "X", "components": {"vision.blocks.{i}": {"module": "v.{i}",
+    ({"schema_version": 7, "architecture": "X", "components": {"embed": {"module": "e", "kind": "embed",
+                                                                          "layout": "rows"}}}, "`layout` is one of"),
+    ({"schema_version": 7, "architecture": "X", "stacks": {"v": {"module": "v"}}, "components": {}},
+     "needs a `module` template"),
+    ({"schema_version": 7, "architecture": "X", "components": {"vision.blocks.{i}": {"module": "v.{i}",
                                                                                      "kind": "block"}}},
      "does not declare"),
-    ({"schema_version": 2, "architecture": "X", "facts": {}, "components": {}}, "renamed to `properties`"),
-    ({"schema_version": 2, "architecture": "X", "properties": {"sandwich_norms": "yes"}, "components": {}},
+    ({"schema_version": 7, "architecture": "X", "facts": {}, "components": {}}, "`facts` is named `properties`"),
+    ({"schema_version": 7, "architecture": "X", "properties": {"sandwich_norms": "yes"}, "components": {}},
      "must be bool"),
 ])
 def test_malformed_documents_are_refused_by_name(doc, match):
@@ -363,7 +363,7 @@ def test_a_second_stack_is_addressed_only_by_name():
 
 def test_a_registration_takes_precedence_over_a_bundled_map():
     bundled = component_map_for("LlamaForCausalLM")
-    mine = from_document({"schema_version": 1, "architecture": "LlamaForCausalLM",
+    mine = from_document({"schema_version": 7, "architecture": "LlamaForCausalLM",
                           "components": {"embed": {"module": "model.embed_tokens", "kind": "embed"}}}, source="mine")
     register(mine)
     try:
@@ -409,12 +409,13 @@ def test_optional_rows_place_each_mixer_on_the_layers_that_have_it():
     assert {n.split(".")[3] for n in select("component:linear_attn.*", s)} == {"0", "2"}
 
 
-def test_an_optional_row_must_exist_somewhere_and_needs_schema_3():
+def test_an_optional_row_must_exist_somewhere_and_is_a_boolean():
     model = tiny("LlamaForCausalLM")
     rows = {"blocks.{i}": {"module": "model.layers.{i}", "kind": "block"},
             "blocks.{i}.mixer": {"module": "model.layers.{i}.mixer", "kind": "linear", "optional": True}}
-    problems = check_map_against_model(from_document({"schema_version": 3, "architecture": "X", "components": rows}),
+    problems = check_map_against_model(from_document({"schema_version": 7, "architecture": "X", "components": rows}),
                                        model)
     assert [p.row for p in problems] == ["blocks.{i}.mixer"] and "exists on no layer" in problems[0].reason
-    with pytest.raises(ValueError, match="schema-3 boolean"):
-        from_document({"schema_version": 2, "architecture": "X", "components": rows})
+    with pytest.raises(ValueError, match="`optional` is a boolean"):
+        from_document({"schema_version": 7, "architecture": "X",
+                       "components": {**rows, "blocks.{i}.mixer": {**rows["blocks.{i}.mixer"], "optional": "yes"}}})

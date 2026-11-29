@@ -63,7 +63,7 @@ override them only if its spec allows. ``prompt`` is every position of the input
 ``generated`` is every position the consumer generates, at each decode step (a consumer that does not generate
 refuses it by name).
 
-**Weights**: a treatment's ``weights`` section (treatment schema 3) lists ops on parameters, in order, applied to the
+**Weights**: a treatment's ``weights`` section lists ops on parameters, in order, applied to the
 tensors before any stage runs and kept in them (a consumer materializes them, reversibly or for export). Each names a
 target set that addresses tensors (no ``point``, ``features`` or ``subspace``): a whole tensor is a ``param`` target,
 a set with ``units`` a ``param_units`` one, along each tensor's unit axis
@@ -78,7 +78,7 @@ and no ``stages``.
       - {op: scale, target: {set: chess_columns}, value: {dose: 0.0}}       # zero neurons' write columns
       - {op: add, target: {set: down_13}, operand: edit}                     # a low-rank patch from a document
 
-**Gradients**: a treatment's ``gradients`` section (treatment schema 4) lists ops on parameter gradients, in order, each
+**Gradients**: a treatment's ``gradients`` section lists ops on parameter gradients, in order, each
 acting on a step's accumulated gradient of the tensors it targets and never materialized into them. Its target sets
 address tensors as a ``weights`` op's do, and say ``of: grad``; a ``param_units`` target acts along each tensor's unit
 axis. An op belongs there when its spec declares the target and ``grad`` in its ``of``: among the core ops ``scale``,
@@ -95,7 +95,7 @@ sharding, and any state it keeps, are the consumer's.
 **Readouts**: a stage op on an ``of: grad`` target acts on the gradient of a scalar, and the treatment says which with a
 ``readout`` (:mod:`venngram.readouts`): the weighted sum of terms, each a registered reduction (``sum``, ``project``
 with a vector operand, ``norm``) of the activations a book set addresses at a token scope. A stage may state its own,
-replacing the treatment's for its ops. From treatment schema 4 a stage with an ``of: grad`` op needs one of the two,
+replacing the treatment's for its ops. A stage with an ``of: grad`` op needs one of the two,
 and a readout where no stage acts on a gradient is refused; an earlier document without one leaves the scalar to the
 consumer. Parameter gradients (the ``gradients`` section) are the training objective's, which is the tuning tool's.
 
@@ -106,7 +106,7 @@ consumer. Parameter gradients (the ``gradients`` section) are the training objec
         - {reduce: sum, set: answer_logit, tokens: last, weight: 1.0}
         - {reduce: sum, set: foil_logit, tokens: last, weight: -1.0}
 
-**Graphs**: an op may target a graph subset the book names (``target: {graph: <name>}``, treatment schema 5,
+**Graphs**: an op may target a graph subset the book names (``target: {graph: <name>}``,
 :mod:`venngram.graphs`): it acts on the graph's feature nodes at the stage's site, each placed by its anchor, and reads
 its value ``from`` a node column, optionally as a delta from a baseline column. ``replace`` and ``add`` keep their
 meanings. ``target: {graph: <name>, outside: {set: <universe>, tokens: prompt}}`` targets everything else in a finite
@@ -127,9 +127,8 @@ from different treatments at one site must commute (the same summing or multiply
 otherwise the composition must state ``order: listed``. ``weights`` and ``gradients`` ops compose the same way,
 section by section (:func:`compose_weights`).
 
-**Versions**: a treatment is read at the schema its sections need: 2, 3 when it has ``weights``, 4 when it
-has ``gradients`` or a ``readout``, or 5 when an op targets a graph (the book's own schema says the same, see
-:mod:`venngram.book`).
+**Versions**: a treatment has no version of its own. It is written in the book it treats, and read at the book's
+schema (:mod:`venngram.book`).
 
 .. warning:: This is an experimental API and may change in a future release.
 """
@@ -141,7 +140,7 @@ from typing import Any
 
 from venngram.address import And, Expr, Guarded, Minus, Or, Ref, references, Term, terms, to_string
 from venngram.address import Path as PathExpr
-from venngram.book import _states_readout, _uses_passes, AddressBook
+from venngram.book import _uses_passes, AddressBook
 from venngram.errors import AddressError, AddressUnresolvable, VenngramError
 from venngram.graphs import GRAPH_TRANSFORMS
 from venngram.operands import INLINE_LIMIT, read_operand
@@ -151,16 +150,6 @@ from venngram.readouts import READOUTS
 from venngram.resolve import gradient_of
 from venngram.units import _sha256 as _sha256_file
 
-#: The schema of a treatment without ``weights``, ``gradients``, a ``readout`` or a graph target.
-TREATMENT_SCHEMA_VERSION = 2
-
-#: The first treatment schema with a ``weights`` section (a key an older reader would pass over silently).
-WEIGHTS_SCHEMA = 3
-#: The first treatment schema with a ``gradients`` section (ops on parameter gradients) or a ``readout`` (what a
-#: stage's gradients are taken of); an older reader would pass over either silently.
-GRADIENTS_SCHEMA = 4
-#: The first treatment schema whose ops may target a graph subset (``target: {graph: ...}``).
-GRAPHS_SCHEMA = 5
 #: The ops a graph target admits, by target kind.
 GRAPH_OPS = {"graph_nodes": ("replace", "add"), "graph_complement": ("replace",)}
 
@@ -450,7 +439,7 @@ class Treatment:
         """Read one entry of a book's ``treatments`` section: a treatment's body (``model``, ``operands``,
         ``stages``, ``weights``, ``gradients``, ``readout``, ``sampling``, ``metadata``) over ``book``'s sets, refusing
         a malformed one by name. ``name`` is its key in the section (``source`` when not given), and operand files
-        resolve against ``base_dir``. It is read at the treatment schema its sections need (see the module docstring).
+        resolve against ``base_dir``.
 
         Raises:
             AddressError: If the body is not a mapping or carries a header (``schema_version``, ``kind``, ``name``) or
@@ -463,8 +452,6 @@ class Treatment:
         header = sorted({"schema_version", "kind", "name", "book"} & set(body))
         if header:
             raise AddressError(f"{source}: a treatment is written in the book it treats, so it has no {header}.")
-        version = _schema(weights="weights" in body, gradients="gradients" in body, readout=_states_readout(body),
-                          graphs=_uses_graphs(body))
         model = body.get("model")
         if not isinstance(model, Mapping) or not model.get("id") or not model.get("revision"):
             raise AddressError(f"{source}: `model` is {{id, revision}}: a treatment's units mean something in one "
@@ -496,7 +483,7 @@ class Treatment:
         readout = None
         if body.get("readout") is not None:
             readout = _readout(body["readout"], f"{source}: readout", book, operands)
-        _check_readouts(stages, readout, book, source, version)
+        _check_readouts(stages, readout, book, source)
         _check_tables(stages, weights, gradients, book, source)
         return cls(name=str(name or source), model_id=model["id"], revision=model["revision"], book=book,
                    stages=stages, operands=operands, weights=weights, gradients=gradients, readout=readout,
@@ -504,13 +491,6 @@ class Treatment:
                    sampling=_sampling(body.get("sampling"), source),
                    metadata=_metadata(body), source=source,
                    base_dir=str(base_dir) if base_dir is not None else None)
-
-    @property
-    def schema_version(self) -> int:
-        """The treatment schema its sections need (see the module docstring); a book carrying it is at least that."""
-        return _schema(weights=bool(self.weights), gradients=bool(self.gradients),
-                       readout=self.readout is not None or any(s.readout for s in self.stages),
-                       graphs=any(o.graph is not None for s in self.stages for o in s.ops))
 
     def to_mapping(self) -> dict[str, Any]:
         """This treatment as an entry of its book's ``treatments`` section (its body, without the name it is listed
@@ -594,13 +574,6 @@ def _check_tables(stages: Sequence[Stage], weights: Sequence[Op], gradients: Seq
         except AddressError:
             members, stack = [], None  # members known only on a model (a slice, a role): the consumer checks them
         check_members(table, str(value.column), members, where, stack=stack)
-
-
-def _schema(*, weights: bool, gradients: bool, readout: bool = False, graphs: bool = False) -> int:
-    """The treatment schema a body's sections need."""
-    if graphs:
-        return GRAPHS_SCHEMA
-    return GRADIENTS_SCHEMA if gradients or readout else WEIGHTS_SCHEMA if weights else TREATMENT_SCHEMA_VERSION
 
 
 def _number(value: Any) -> bool:
@@ -912,15 +885,6 @@ def _check_graphs(stages: Sequence[Stage], model: Mapping[str, Any], book: Addre
                                "it reaches; select a smaller graph rather than drop its nodes.")
 
 
-def _uses_graphs(body: Any) -> bool:
-    """Whether a treatment mapping has an op targeting a graph."""
-    stages = body.get("stages") if isinstance(body, Mapping) else None
-    return isinstance(stages, list) and any(
-        isinstance(st, Mapping) and isinstance(st.get("ops"), list)
-        and any(isinstance(o, Mapping) and isinstance(o.get("target"), Mapping) and "graph" in o["target"]
-                for o in st["ops"]) for st in stages)
-
-
 def _reachable_sets(sets: Mapping[str, Expr], name: str) -> Iterator[Expr]:
     """The named set and each set it references, including references inside path waypoints."""
     seen: set[str] = set()
@@ -1034,17 +998,16 @@ def _readout(raw: Any, where: str, book: AddressBook, operands: Mapping[str, Ope
     return Readout(tuple(terms_out))
 
 
-def _check_readouts(stages: Sequence[Stage], readout: Readout | None, book: AddressBook, source: str,
-                    version: int) -> None:
+def _check_readouts(stages: Sequence[Stage], readout: Readout | None, book: AddressBook, source: str) -> None:
     """A treatment's readout, or a stage's, is stated exactly where a stage acts on gradients: refused where no stage
-    (or not that stage) has an ``of: grad`` op, and required (from treatment schema 4) where one has and none
+    (or not that stage) has an ``of: grad`` op, and required where one has and none
     applies."""
     grads = [any(o.target_of(book) == "grad" for o in s.ops) for s in stages]
     for i, (stage, has) in enumerate(zip(stages, grads)):
         if stage.readout is not None and not has:
             raise AddressError(f"{source}: stage {i} states a readout, but none of its ops acts on a gradient "
                                "(`of: grad`), so it takes no gradient of it.")
-        if has and stage.readout is None and readout is None and version >= GRADIENTS_SCHEMA:
+        if has and stage.readout is None and readout is None:
             raise AddressError(f"{source}: stage {i} acts on gradients (`of: grad`), so the treatment or the stage "
                                "states the `readout` they are gradients of.")
     if readout is not None and not any(has and s.readout is None for s, has in zip(stages, grads)):
@@ -1340,15 +1303,11 @@ __all__ = [
     "Operand",
     "Readout",
     "ReadoutTerm",
-    "GRADIENTS_SCHEMA",
     "GRAPH_OPS",
-    "GRAPHS_SCHEMA",
-    "WEIGHTS_SCHEMA",
     "SAMPLING_KEYS",
     "Stage",
     "Tokens",
     "Transform",
     "Treatment",
-    "TREATMENT_SCHEMA_VERSION",
     "Value",
 ]

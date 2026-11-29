@@ -52,7 +52,7 @@ def steer(table="nf_anime", column="dose", target="found"):
 
 
 def book_doc(tables=None, treatment=None, units=None):
-    doc = {"schema_version": 13 if tables is not None else 2, "name": "zoo", "portability": "checkpoint",
+    doc = {"schema_version": 13, "name": "zoo", "portability": "checkpoint",
            "applies_to": {"models": [dict(MODEL)]},
            "sets": {"found": {"point": SITE, "units": units or {13: [4810], 15: [7]}}},
            "treatments": {"steer": treatment or steer()}}
@@ -149,10 +149,8 @@ def test_a_book_carries_its_tables_by_reference_or_inline(tmp_path):
     tables = book.unit_tables()
     assert tables["nf_anime"] == tables["audit"] == UnitTable.from_mapping(table_doc()).table()
     assert book.schema_version == 13 and "tables" not in book.extra
-    with pytest.raises(AddressError, match="`tables` needs address book schema 13, not 12"):
-        AddressBook.from_mapping({**book_doc({"nf_anime": body()}), "schema_version": 12})
     inline = {k: v for k, v in book_doc({"nf_anime": body()}).items() if k != "schema_version"}
-    assert AddressBook.from_mapping(inline, inline=True).schema_version == 13  # an inline book takes the schema
+    assert AddressBook.from_mapping(inline, inline=True).schema_version == 13  # an inline book takes the current schema
 
 
 def test_a_book_citing_a_changed_or_malformed_table_is_refused(tmp_path):

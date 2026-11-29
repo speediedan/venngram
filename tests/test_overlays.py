@@ -14,9 +14,11 @@ import torch
 from torch import nn
 
 from venngram import view
+from venngram.errors import OlderSchemaError
 from venngram.maps import (component_map_for, known_architectures, known_overlays, map_from_document, overlay_for,
                            overlay_from_document, overlay_roles, OverlayMap, overlays_for, register, unregister)
 from venngram.maps.overlay import rule_roles
+from venngram.migrate import migrate
 from venngram.tuning import TunableViewError
 
 PEFT_LORA = {name: "adapter:{key}" for name in ("lora_A", "lora_B", "lora_E", "lora_embedding_A", "lora_embedding_B",
@@ -135,8 +137,7 @@ def test_a_templated_role_takes_the_keyed_containers_entry():
 
 
 @pytest.mark.parametrize("change, match", [
-    ({"schema_version": 3}, "needs schema_version 4"),
-    ({"schema_version": 4}, "`{key}` needs schema_version 5"),
+    ({"schema_version": "5"}, "states an integer `schema_version`"),
     ({"roles": {"lora_A": "{key}:adapter"}}, "only as its last qualifier"),
     ({"overlay": ""}, "non-empty `overlay`"),
     ({"architecture": "X"}, "`architecture` belongs to a base map"),
@@ -149,3 +150,15 @@ def test_malformed_overlays_are_refused_by_name(change, match):
     doc = {**overlay_for("peft.lora").to_mapping(), **change}
     with pytest.raises(ValueError, match=match):
         overlay_from_document(doc, "doc.yaml")
+
+
+def test_an_older_overlay_is_refused_by_name_and_migrates():
+    doc = {**overlay_for("peft.lora").to_mapping(), "schema_version": 4}
+    with pytest.raises(OlderSchemaError, match=r"doc.yaml: this overlay map is schema 4, older than the one overlay "
+                                               r"map schema this venngram reads \(5\); bring it current with "
+                                               r"`python -m venngram.migrate doc.yaml --write`") as caught:
+        overlay_from_document(doc, "doc.yaml")
+    assert (caught.value.kind, caught.value.version, caught.value.current) == ("component_map", 4, 5)
+    migrated, steps = migrate(doc)
+    assert steps == ["overlay map 4 -> 5: version only"]
+    assert overlay_from_document(migrated) == overlay_for("peft.lora")

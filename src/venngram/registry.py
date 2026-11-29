@@ -43,12 +43,14 @@ process): the configured registries in order (:func:`registries`: ``VENNGRAM_REG
 order of the sources the index was crawled from. ``strict`` serves only ``verified`` rows. An overlay map
 (:func:`lookup_overlay`) is a ``component_map`` row whose subject is ``overlay:<name>``, looked up the same way.
 
-**Newer documents.** A registry is read by every venngram that points at it, so it may hold documents written for a
-newer venngram than the one reading. A lookup passes over a row whose document's schema is newer than this venngram
-reads (:func:`newest_readable`), with one :class:`NewerSchemaWarning` per document, and serves the best row it can
-read; a document of a schema it reads that is malformed still fails by name. Each row records its document's
-``schema_version``, so a newer document is passed over without being fetched (rows of an index built before the
-column existed are checked when loaded instead).
+**Documents of other schemas.** A registry is read by every venngram that points at it, so it may hold documents
+written for a newer venngram than the one reading, and keep older ones for the venngrams that still read them. This
+venngram reads one schema per kind, the current one (:func:`newest_readable`), so a lookup passes over every other row
+and serves the best row at its own schema: a newer document with one :class:`NewerSchemaWarning` per document, an
+older one quietly, since a registry keeps them on purpose. When only other schemas serve a subject, the lookup finds
+nothing and its caller fails by name, saying which schemas it passed over. A malformed document of the schema it reads
+still fails by name. Each row records its document's ``schema_version``, so a document of another schema is passed over
+without being fetched (rows of an index built before the column existed are checked when loaded instead).
 
 **Offline.** Each registry's resolved revision is remembered in venngram's cache. When the store cannot be reached
 (or ``HF_HUB_OFFLINE`` is set), the last revision is served from the cache with a :class:`RegistryOfflineWarning`
@@ -57,11 +59,11 @@ naming it; a registry never fetched before fails by name.
 **Cache-only.** ``lookup_map(..., cache_only=True)`` (and :func:`venngram.maps.component_map_for`, :func:`rows`)
 makes no request at all, without touching ``HF_HUB_OFFLINE`` or any other process-wide setting
 (:func:`venngram.store.cache_only`). Each registry is read at the revision this process already resolved, else at the
-revision last remembered in venngram's cache; ordering, status selection, newer-schema handling and the documents'
-sha256 checks are unchanged. An architecture is absent from a registry only when its cached subject list proves it;
-when the cache cannot decide (a registry never fetched, a partition or a map never downloaded) the lookup raises
-:class:`venngram.errors.CacheMissError` rather than passing to the next row or registry, so a cache-only answer is the
-answer an online lookup at that revision would give.
+revision last remembered in venngram's cache; ordering, status selection, the handling of other schemas and the
+documents' sha256 checks are unchanged. An architecture is absent from a registry only when its cached subject list
+proves it; when the cache cannot decide (a registry never fetched, a partition or a map never downloaded) the lookup
+raises :class:`venngram.errors.CacheMissError` rather than passing to the next row or registry, so a cache-only answer
+is the answer an online lookup at that revision would give.
 
 Uses ``pyarrow`` and, for the Hub stores, ``huggingface_hub`` (both venngram dependencies, imported on first use).
 
@@ -93,7 +95,7 @@ from typing import Any
 
 import yaml
 
-from venngram.errors import CacheMissError, NewerSchemaError, VenngramError
+from venngram.errors import CacheMissError, NewerSchemaError, OlderSchemaError, VenngramError
 from venngram.store import _safe, cache_dir, cache_only_active, fetch_manifest, get_store, load, Reference
 from venngram.store import cache_only as _cache_only
 
@@ -159,6 +161,8 @@ _INT_COLUMNS = ("rank", "schema_version")
 _STATE: dict[str, tuple[str | None, dict[str, Any]]] = {}
 _MAPS: dict[str, Any] = {}
 _PASSED_OVER: set[str] = set()
+#: The schemas of the older documents a lookup passed over, by subject, for the message of a lookup that found none.
+_PASSED_OLDER: dict[str, set[int]] = {}
 _override: list[str] | None = None
 
 
@@ -184,6 +188,7 @@ def clear_cache() -> None:
     _STATE.clear()
     _MAPS.clear()
     _PASSED_OVER.clear()
+    _PASSED_OLDER.clear()
 
 
 def _split(location: str) -> tuple[str, str, str | None]:
@@ -360,28 +365,29 @@ def subjects(kind: str, *, locations: Sequence[str] | None = None) -> list[str]:
 
 
 def _order(row: Row) -> tuple[int, int, int]:
-    """Status, then crawl order, then the newest schema first: a location may publish a document at two schemas, so a
-    reader serves the newest it reads and an older one passes over it to the next."""
+    """Status, then crawl order, then the newest schema first: a location may publish a document at several schemas,
+    and a reader serves the one at its own schema, passing over the others."""
     return (SERVED.index(row.status) if row.status in SERVED else len(SERVED), row.rank, -(row.schema_version or 0))
 
 
 def newest_readable(kind: str, subject: str = "") -> int | None:
-    """The newest schema of ``kind`` this venngram reads, or ``None`` for a kind it has no versioned reader for. A
-    ``component_map`` row whose ``subject`` is ``overlay:<name>`` is an overlay map, versioned on its own."""
-    from venngram.book import SCHEMA_WINDOW as BOOK_WINDOW
+    """The schema of ``kind`` this venngram reads, its kind's current schema and the only one it reads, or ``None`` for
+    a kind it has no versioned reader for. A ``component_map`` row whose ``subject`` is ``overlay:<name>`` is an
+    overlay map, versioned on its own."""
+    from venngram.book import SCHEMA_VERSION as BOOK_SCHEMA
     from venngram.maps.overlay import OVERLAY_SCHEMA_VERSION, OVERLAY_SUBJECT_PREFIX
     from venngram.maps.rules import RULES_SCHEMA_VERSION
     from venngram.maps.schema import COMPONENT_MAP_SCHEMA_VERSION
     from venngram.maps.verification import RECORD_SCHEMA_VERSION
-    from venngram.ops import OP_SPECS_WINDOW
-    from venngram.patches import WEIGHT_PATCH_WINDOW
-    from venngram.support import SCHEMA_WINDOW as SUPPORT_WINDOW
+    from venngram.ops import OP_SPECS_SCHEMA_VERSION
+    from venngram.patches import WEIGHT_PATCH_SCHEMA_VERSION
+    from venngram.support import SCHEMA_VERSION as SUPPORT_SCHEMA
 
     if kind == "component_map":
         return OVERLAY_SCHEMA_VERSION if subject.startswith(OVERLAY_SUBJECT_PREFIX) else COMPONENT_MAP_SCHEMA_VERSION
-    return {"rules": RULES_SCHEMA_VERSION, "address_book": BOOK_WINDOW[1], "support_record": SUPPORT_WINDOW[1],
-            "verification_record": RECORD_SCHEMA_VERSION, "op_specs": OP_SPECS_WINDOW[1],
-            "weight_patch": WEIGHT_PATCH_WINDOW[1]}.get(kind)
+    return {"rules": RULES_SCHEMA_VERSION, "address_book": BOOK_SCHEMA, "support_record": SUPPORT_SCHEMA,
+            "verification_record": RECORD_SCHEMA_VERSION, "op_specs": OP_SPECS_SCHEMA_VERSION,
+            "weight_patch": WEIGHT_PATCH_SCHEMA_VERSION}.get(kind)
 
 
 def _pass_over(reference: str, detail: str) -> None:
@@ -391,21 +397,36 @@ def _pass_over(reference: str, detail: str) -> None:
                       "venngram reads instead.", NewerSchemaWarning, stacklevel=3)
 
 
+def _pass_over_older(subject: str, version: int) -> None:
+    _PASSED_OLDER.setdefault(subject, set()).add(version)
+
+
+def passed_over_older(subject: str) -> list[int]:
+    """The older schemas of the documents about ``subject`` that lookups in this process passed over (empty when none
+    was), so a caller that found nothing can say why."""
+    return sorted(_PASSED_OLDER.get(subject, ()))
+
+
 def readable(row: Row) -> bool:
     """Whether this venngram reads ``row``'s schema, as far as the row says (a row without ``schema_version`` is
-    checked when its document is loaded). A row it cannot read warns once, naming the document."""
-    newest = newest_readable(row.kind, row.subject)
-    if row.schema_version is None or newest is None or row.schema_version <= newest:
+    checked when its document is loaded). A newer row warns once, naming the document; an older one is passed over
+    quietly (see the module docstring)."""
+    current = newest_readable(row.kind, row.subject)
+    if row.schema_version is None or current is None or row.schema_version == current:
         return True
+    if row.schema_version < current:
+        _pass_over_older(row.subject, row.schema_version)
+        return False
     _pass_over(row.reference, f"its {row.kind} schema {row.schema_version} is newer than this venngram reads "
-                              f"({newest})")
+                              f"({current})")
     return False
 
 
 def lookup_map(architecture: str, *, strict: bool = False, cache_only: bool = False) -> Any:
     """The best component map for ``architecture`` in the configured registries, or ``None`` when none has one.
 
-    Rows whose schema is newer than this venngram reads are passed over with a :class:`NewerSchemaWarning`.
+    Rows of a schema other than the one this venngram reads are passed over: a newer one with a
+    :class:`NewerSchemaWarning`, an older one quietly (:func:`passed_over_older` lists what was).
 
     Args:
         architecture: The architecture class name.
@@ -431,6 +452,9 @@ def lookup_map(architecture: str, *, strict: bool = False, cache_only: bool = Fa
                     except NewerSchemaError as err:
                         _pass_over(row.reference, f"its {err.kind} schema {err.version} is newer than this venngram "
                                                   f"reads ({err.newest})")
+                        continue
+                    except OlderSchemaError as err:
+                        _pass_over_older(row.subject, err.version)
                         continue
                 return _MAPS[row.reference]
     return None
@@ -590,7 +614,8 @@ def write_index(index_rows: Sequence[Row], out: str | Path, *, name: str, source
         counts[kind] = sum(len(g) for g in groups.values())
     maps = []  # mined in architecture order, so a rebuild over the same maps mines the same rules
     for r in sorted(index_rows, key=lambda r: (r.subject, r.rank)):
-        if r.kind == "component_map" and r.status in SERVED and not r.subject.startswith("overlay:"):
+        if r.kind == "component_map" and r.status in SERVED and not r.subject.startswith("overlay:") \
+                and r.schema_version in (None, newest_readable(r.kind, r.subject)):  # each map once, at this schema
             try:
                 maps.append(load(r.reference))
             except (ValueError, OSError) as err:
@@ -706,6 +731,6 @@ if __name__ == "__main__":
 
 
 __all__ = ["clear_cache", "crawl", "DEFAULT_REGISTRIES", "discover_hub", "inspect_index", "lookup_map",
-           "lookup_overlay", "main", "mined_rules", "newest_readable", "NewerSchemaWarning", "publish_index",
-           "readable", "RegistryError", "RegistryOfflineWarning", "registries", "Row", "rows", "set_registries",
-           "subjects", "write_index"]
+           "lookup_overlay", "main", "mined_rules", "newest_readable", "NewerSchemaWarning", "passed_over_older",
+           "publish_index", "readable", "RegistryError", "RegistryOfflineWarning", "registries", "Row", "rows",
+           "set_registries", "subjects", "write_index"]

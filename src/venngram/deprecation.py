@@ -13,9 +13,10 @@ r"""
 Deprecation
 ^^^^^^^^^^^
 
-One cycle for everything venngram retires: a document schema it still reads, an API name kept as an alias, or a
-vocabulary name read through an alias table. A name deprecated in ``0.N`` warns through ``0.N`` and is refused in
-``0.N+1``, by name and with its replacement; from 1.0, it warns for one full minor version.
+One cycle for every name venngram retires: an API name kept as an alias, or a vocabulary name read through an alias
+table. A document schema is not retired this way: a reader reads only its kind's current schema, and
+:mod:`venngram.migrate` brings an older document current. A name deprecated in ``0.N`` warns through ``0.N`` and is
+refused in ``0.N+1``, by name and with its replacement; from 1.0, it warns for one full minor version.
 
 Every such warning is a :class:`VenngramDeprecationWarning` (a :class:`FutureWarning`, so a user sees it by default).
 **Strict mode** turns them all into errors: set ``VENNGRAM_STRICT=1`` before venngram is imported, or run code under

@@ -29,11 +29,13 @@ file's metadata with the axis length it indexes:
 - ``indices``: a sorted, unique ``I32`` index array (sparse sets);
 - ``bitmask``: a packed ``U8`` mask, one bit per unit of the axis: unit ``j`` is bit ``j % 8`` of byte ``j // 8``
   (little bit order; dense sets);
-- ``elements`` (sidecar schema 2): an element mask, a packed ``U8`` mask of one bit per element of a tensor of the
+- ``elements``: an element mask, a packed ``U8`` mask of one bit per element of a tensor of the
   ``shape`` recorded beside it, elements in row-major order (:class:`ElementMask`). It keeps individual weights'
   gradients, so it is named as ``units: {elements: {file, key, sha256}}`` and refused on a tensor of another shape.
 
-A file holding no element mask is written at schema 1, so an older venngram still reads it.
+A sidecar records its schema in its metadata, and this venngram reads one, the current one
+(:data:`SIDECAR_SCHEMA_VERSION`); an older sidecar is refused as too old, and ``python -m venngram.migrate <sidecar>
+--write`` rewrites its header (its sets are unchanged, its sha256 is not, so a book citing it is migrated with it).
 
 A reference must carry the file's ``sha256``, so it cites exactly one content wherever the file is stored, and a
 changed file is refused rather than silently re-read. The axis length is read from the header before any data, so a
@@ -55,12 +57,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from venngram.errors import AddressError
+from venngram.errors import AddressError, OlderAddressSchemaError
 
-#: The sidecar format's schema, recorded in each file's metadata and read within a window.
+#: The sidecar format's schema, recorded in each file's metadata: the one this venngram writes and the only one it
+#: reads.
 SIDECAR_SCHEMA_VERSION = 2
-#: The first sidecar schema that may hold an element mask (form ``elements``).
-ELEMENTS_SIDECAR_SCHEMA = 2
 
 #: Below this many units per layer, :func:`units_value` writes a set inline rather than to a sidecar.
 INLINE_THRESHOLD = 512
@@ -230,9 +231,12 @@ def _header(path: Path) -> tuple[dict[str, Any], dict[str, Any], int]:
     except ValueError:
         raise AddressError(f"{path}: not a venngram sidecar (no `venngram.schema_version` and `venngram.sets` "
                            "metadata).") from None
-    if not 1 <= version <= SIDECAR_SCHEMA_VERSION:
-        raise AddressError(f"{path}: sidecar schema {version} is not one this venngram reads (1-"
-                           f"{SIDECAR_SCHEMA_VERSION}); upgrade venngram, or re-write the sidecar.")
+    if 1 <= version < SIDECAR_SCHEMA_VERSION:
+        raise OlderAddressSchemaError(str(path), kind="units", version=version, current=SIDECAR_SCHEMA_VERSION,
+                                      label="unit set sidecar")
+    if version != SIDECAR_SCHEMA_VERSION:
+        raise AddressError(f"{path}: sidecar schema {version} is not one this venngram reads "
+                           f"({SIDECAR_SCHEMA_VERSION}); upgrade venngram, or re-write the sidecar.")
     return header, sets, 8 + n
 
 
@@ -318,7 +322,7 @@ def read_elements(path: str | Path, key: str, *, sha256: str | None = None) -> E
 def write_units(path: str | Path, sets: Mapping[str, "tuple[Sequence[int], int] | ElementMask"], *,
                 form: str = "auto") -> str:
     """Write sets (key -> (unit indices, axis length), or key -> an :class:`ElementMask`) to a sidecar and return its
-    sha256. A file holding an element mask is sidecar schema 2; any other, schema 1.
+    sha256. The file is of the current sidecar schema (:data:`SIDECAR_SCHEMA_VERSION`).
 
     ``form`` is ``indices``, ``bitmask``, or ``auto``: per unit set, whichever is smaller (a mask takes one byte per
     eight units of the axis, an index array four bytes per unit). An element mask is always stored packed.
@@ -356,8 +360,7 @@ def write_units(path: str | Path, sets: Mapping[str, "tuple[Sequence[int], int] 
         info[key] = {"form": chosen, "axis": axis, **({"bitorder": "little"} if chosen == "bitmask" else {})}
         blobs.append(blob)
         offset += len(blob)
-    version = ELEMENTS_SIDECAR_SCHEMA if any(i["form"] == "elements" for i in info.values()) else 1
-    header["__metadata__"] = {"venngram.schema_version": str(version),
+    header["__metadata__"] = {"venngram.schema_version": str(SIDECAR_SCHEMA_VERSION),
                               "venngram.sets": json.dumps(info, sort_keys=True)}
     raw = json.dumps(header, separators=(",", ":")).encode()
     raw += b" " * (-len(raw) % 8)  # safetensors aligns the data to eight bytes
@@ -392,7 +395,6 @@ def units_value(units: Mapping[int, Sequence[int]] | Sequence[int], axis: int, p
 __all__ = [
     "ALL_FORMS",
     "ElementMask",
-    "ELEMENTS_SIDECAR_SCHEMA",
     "FORMS",
     "INLINE_THRESHOLD",
     "read_elements",

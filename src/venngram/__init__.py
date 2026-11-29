@@ -46,8 +46,8 @@ from typing import Any
 from venngram.__about__ import __version__
 from venngram.address import is_address, LayerSet, parse, to_mapping, to_string, UnitSet
 from venngram.book import AddressBook, diff_lock, make_lock, register_uri_resolver
-from venngram.errors import (AddressError, AddressUnresolvable, NewerSchemaError, PinMismatchError, Refusal, RoleError,
-                             VenngramError)
+from venngram.errors import (AddressError, AddressUnresolvable, NewerSchemaError, OlderSchemaError, PinMismatchError,
+                             Refusal, RoleError, VenngramError)
 from venngram.resolve import Location, ParamSpace, select, StructureProvider
 
 
@@ -80,6 +80,7 @@ __all__ = [
     "Location",
     "make_lock",
     "NewerSchemaError",
+    "OlderSchemaError",
     "ParamSpace",
     "parse",
     "PinMismatchError",

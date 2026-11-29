@@ -86,6 +86,50 @@ class NewerAddressSchemaError(NewerSchemaError, AddressError):
     :class:`AddressError`."""
 
 
+#: The command that brings an older document to its kind's current schema.
+_MIGRATE_COMMAND = "python -m venngram.migrate {source} --write"
+
+
+class OlderSchemaError(VenngramError):
+    """Raised when a document's schema is older than the one schema of its kind this venngram reads.
+
+    A reader reads only its kind's current schema. A document written against an older one is refused as too old, by
+    name, rather than read through a compatibility path; :mod:`venngram.migrate` is the one place that still
+    understands older schemas, and rewrites such a document to the current one. Like :class:`NewerSchemaError`, it is
+    distinct from a malformed document, so a reader serving documents from a shared registry can pass over one written
+    for an older venngram and serve a current one instead.
+
+    Args:
+        source: Where the document came from, named in the message (and in the migrate command it suggests, when it
+            is a file).
+        kind: The document kind (``component_map``, ``address_book``, ...).
+        version: The document's ``schema_version``.
+        current: The one schema of that kind this venngram reads.
+        label: How the message names the kind (``kind`` with spaces for underscores when not given).
+
+    Attributes:
+        source: Where the document came from.
+        kind: The document kind.
+        version: The document's ``schema_version``.
+        current: The one schema of that kind this venngram reads.
+    """
+
+    def __init__(self, source: str, *, kind: str, version: int, current: int, label: str | None = None) -> None:
+        what = label or kind.replace("_", " ")
+        file = source if source.endswith((".yaml", ".yml", ".safetensors")) and " " not in source else "<file>"
+        super().__init__(f"{source}: this {what} is schema {version}, older than the one {what} schema this venngram "
+                         f"reads ({current}); bring it current with `{_MIGRATE_COMMAND.format(source=file)}`.")
+        self.source = source
+        self.kind = kind
+        self.version = version
+        self.current = current
+
+
+class OlderAddressSchemaError(OlderSchemaError, AddressError):
+    """An :class:`OlderSchemaError` for an address book or a unit set sidecar, whose other refusals are
+    :class:`AddressError`."""
+
+
 @dataclass(frozen=True)
 class Refusal:
     """Why an address (or one of its fields) did not resolve, as a value.
@@ -120,4 +164,5 @@ class AddressUnresolvable(VenngramError):
 
 
 __all__ = ["AddressError", "AddressUnresolvable", "CacheMissError", "NewerAddressSchemaError", "NewerSchemaError",
-           "PinMismatchError", "Refusal", "RoleError", "StoreError", "VenngramError"]
+           "OlderAddressSchemaError", "OlderSchemaError", "PinMismatchError", "Refusal", "RoleError",
+           "StoreError", "VenngramError"]

@@ -9,8 +9,8 @@ from venngram.store import publish
 from venngram.units import units_value
 
 MODEL = {"id": "Qwen/Qwen3.5-4B", "revision": "abc123"}
-STEERER = {"schema_version": 1, "kind": "support_record", "name": "steerer", "ops": ["add", "scale"],
-           "targets": ["units"], "tokens": ["all"], "sites": ["mlp.*.hook_in"]}
+STEERING = {"ops": ["add", "scale"], "targets": ["units"], "tokens": ["all"], "sites": ["mlp.*.hook_in"]}
+STEERER = {"schema_version": 9, "kind": "support_record", "name": "steerer", "sections": {"treatments": STEERING}}
 
 
 @pytest.fixture(autouse=True)
@@ -25,10 +25,10 @@ def published(tmp_path, tokens="all"):
     value = units_value({15: list(range(0, 2000, 3))}, 9216, src / "books" / "chess.safetensors",
                         relative_to=src / "books")
     (src / "books" / "chess.yaml").write_text(yaml.safe_dump({
-        "schema_version": 1, "name": "chess", "portability": "checkpoint", "applies_to": {"models": [MODEL]},
+        "schema_version": 13, "name": "chess", "portability": "checkpoint", "applies_to": {"models": [MODEL]},
         "sets": {"chess": {"point": "mlp.out.hook_in", "units": value}}}))
     (src / "books" / "steer.yaml").write_text(yaml.safe_dump({
-        "schema_version": 1, "name": "steer", "imports": {"base": "chess.yaml"}, "sets": {"top": {"layers": "-4:"}},
+        "schema_version": 13, "name": "steer", "imports": {"base": "chess.yaml"}, "sets": {"top": {"layers": "-4:"}},
         "treatments": {"chess": {"model": {**MODEL, "revision_source": "pinned"}, "stages": [{
             "site": "mlp.out.hook_in", "tokens": tokens, "ops": [
                 {"op": "add", "target": {"set": "base.chess"}, "value": {"dose": 0.8}}]}]}}}))
@@ -85,23 +85,25 @@ def test_locations_and_support_records_are_refused_by_name():
     assert parse_location("hub-dataset:o/r/dir@main") == ("hub-dataset", "o/r/dir", "main")
     with pytest.raises(VenngramError, match="not a location"):
         parse_location("nostore")
-    for doc, match in [({**STEERER, "kind": "book"}, "kind: support_record"), ({**STEERER, "speed": 1}, "unknown"),
-                       ({**STEERER, "tokens": ["first"]}, "does not define"), ({**STEERER, "ops": "add"}, "list of")]:
+    for doc, match in [(STEERER, "a whole document, not a `treatments` section"), ({**STEERING, "speed": 1}, "unknown"),
+                       ({**STEERING, "tokens": ["first"]}, "does not define"), ({**STEERING, "ops": "add"}, "list of"),
+                       ({k: v for k, v in STEERING.items() if k != "ops"}, "lists the `ops`"), ([], "is a mapping")]:
         with pytest.raises(ValueError, match=match):
             Support.from_mapping(doc)
+    assert Support.from_mapping(STEERING).tokens == frozenset({"all"})
 
 
 def test_a_books_treatments_are_checked_against_steering_and_its_sets_against_tuning(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
     (src / "steer.yaml").write_text(yaml.safe_dump({
-        "schema_version": 1, "name": "steer", "portability": "checkpoint", "applies_to": {"models": [MODEL]},
+        "schema_version": 13, "name": "steer", "portability": "checkpoint", "applies_to": {"models": [MODEL]},
         "sets": {"chess": {"point": "mlp.out.hook_in", "layers": [15], "units": {15: [3, 6]}}},
         "treatments": {"prompt-only": {"model": MODEL, "stages": [{
             "site": "mlp.out.hook_in", "tokens": "prompt",
             "ops": [{"op": "add", "target": {"set": "chess"}, "value": {"dose": 0.8}}]}]}}}))
     publish("local", str(tmp_path / "pub"), src, documents=[("address_book", "steer.yaml")])
-    tuner = {"schema_version": 2, "kind": "support_record", "name": "tuner",
+    tuner = {"schema_version": 9, "kind": "support_record", "name": "tuner",
              "sections": {"tuning": {"fields": ["role", "layers"], "targets": ["param"]}}}
     from venngram.support import SupportRecord
 

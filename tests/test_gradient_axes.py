@@ -42,7 +42,7 @@ def mlp_space(layout):
         src, dst = getattr(block, name), getattr(second, name)
         dst.weight = nn.Parameter(src.weight.new_empty(src.weight.shape))
         dst.bias = nn.Parameter(src.bias.new_empty(src.bias.shape))
-    doc = {"schema_version": 5, "architecture": f"AxisProbe_{layout}", "components": {
+    doc = {"schema_version": 7, "architecture": f"AxisProbe_{layout}", "components": {
         "blocks.{i}": {"module": "layers.{i}", "kind": "block"},
         "blocks.{i}.mlp.in": {"module": "layers.{i}.up", "kind": "linear", "layout": layout},
         "blocks.{i}.mlp.out": {"module": "layers.{i}.down", "kind": "linear", "layout": layout}}}
@@ -145,20 +145,18 @@ def test_axis_round_trips_in_both_forms_and_names_its_gradient_form():
         "physical-axis", "union-masks"}
 
 
-def test_a_book_using_axis_needs_schema_6_and_a_consumer_that_honours_it():
+def test_a_book_using_axis_needs_a_consumer_that_honours_it():
     sets = {"neurons": {"component": "mlp.out", "leaf": "weight", "units": [1], "of": "grad", "axis": "unit"}}
-    with pytest.raises(AddressError, match="needs address book schema 6"):
-        AddressBook.from_mapping({"schema_version": 5, "name": "b", "sets": sets})
-    book = AddressBook.from_mapping({"schema_version": 6, "name": "b", "sets": sets})
-    assert AddressBook.from_mapping({"name": "b", "sets": sets}, inline=True).schema_version == 6
-    old = SupportRecord.from_mapping({"schema_version": 5, "kind": "support_record", "name": "masker", "sections": {
+    book = AddressBook.from_mapping({"schema_version": 13, "name": "b", "sets": sets})
+    assert AddressBook.from_mapping({"name": "b", "sets": sets}, inline=True).schema_version == 13
+    old = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "masker", "sections": {
         "tuning": {"fields": ["component", "leaf", "units", "of"], "units": "unit-adapter"}}})
     assert any("`axis`" in r or "'axis'" in r for r in old.check_book(book))
-    new = SupportRecord.from_mapping({"schema_version": 5, "kind": "support_record", "name": "masker", "sections": {
+    new = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "masker", "sections": {
         "tuning": {"fields": ["component", "leaf", "units", "of", "axis"], "units": "unit-adapter",
                    "gradients": ["unit-axis"]}}})
     assert new.check_book(book) == []
-    physical = AddressBook.from_mapping({"schema_version": 6, "name": "p", "sets": {
+    physical = AddressBook.from_mapping({"schema_version": 13, "name": "p", "sets": {
         "cols": {"component": "mlp.out", "leaf": "weight", "units": [1], "of": "grad", "axis": 1}}})
     assert any("physical-axis" in r for r in new.check_book(physical))
 
@@ -166,7 +164,7 @@ def test_a_book_using_axis_needs_schema_6_and_a_consumer_that_honours_it():
 def test_a_treatment_refuses_an_axis_it_does_not_read():
     model = {"id": "m", "revision": "r"}
     book = AddressBook.from_mapping({
-        "schema_version": 6, "name": "b", "portability": "checkpoint", "applies_to": {"models": [model]},
+        "schema_version": 13, "name": "b", "portability": "checkpoint", "applies_to": {"models": [model]},
         "sets": {"cols": {"component": "mlp.out", "leaf": "weight", "layers": [0], "units": [1], "of": "grad",
                           "axis": "unit"}}})
     body = {"model": model, "gradients": [{"op": "replace", "target": {"set": "cols"}, "value": {"dose": 0.0}}]}

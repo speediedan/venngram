@@ -18,7 +18,7 @@ composable (books import books, by namespace) and versioned.
 
 .. code-block:: yaml
 
-    schema_version: 1
+    schema_version: 13
     name: qwen3-tuning-sets
     portability: family          # family: roles, layers, modules, components; checkpoint: units of one model revision
     applies_to: {architectures: [Qwen3ForCausalLM]}
@@ -42,7 +42,7 @@ book's sets, so a selection and what is done to it travel together and a consume
 A consumer that only selects (a tuning schedule) ignores them.
 
 **Graphs** are optional too: graph subsets (:mod:`venngram.graphs`) the book's treatments apply, by name, each a
-``graph_subset`` document beside the book, cited by hash (book schema 5). A book whose treatments apply only graphs may
+``graph_subset`` document beside the book, cited by hash. A book whose treatments apply only graphs may
 have an empty ``sets``:
 
 .. code-block:: yaml
@@ -54,8 +54,7 @@ have an empty ``sets``:
 values from, by name, each a ``unit_table`` document beside the book cited by hash, or written inline (the document's
 body without its header). A book with this section is published with the values it reads: its treatments' ``from``
 values name its tables and their columns, and every member of a target has a row, or the book is refused by name. A
-book without it leaves the tables to its caller. The section needs book schema 13: a store lists the tables as files
-the book needs, which an older venngram cannot fetch, so it refuses the book as newer instead.
+book without it leaves the tables to its caller.
 
 .. code-block:: yaml
 
@@ -63,20 +62,13 @@ the book needs, which an older venngram cannot fetch, so it refuses the book as 
       nf_anime: {file: tables/nf_anime.yaml, sha256: 9c1e...}
       audit_cards: {model: {...}, source: {...}, columns: {dose: {description: ...}}, rows: [...]}
 
-**Versions.** ``schema_version`` is required and read within a window (:data:`SCHEMA_WINDOW`). It is a feature level:
-each version adds one capability, and a writer stamps the lowest version its content needs
-(:meth:`AddressBook.needed_schema`), so an older reader still reads every book that uses none of the newer
-features. A key an older reader
-may ignore without misreading the book (``description``, ``charts``, any unknown top-level key) never changes the
-version; a key that changes what a set selects does. Schema 2 adds the ``of`` address field (a set's gradients), so a
-book whose sets use it is schema 2, and every other book stays readable as schema 1. Schema 3 lets a treatment carry a
-``weights`` section (ops on parameters), and schema 4 a ``gradients`` section (ops on parameter gradients) or a
-``readout`` (what a stage's gradients are taken of), each of which an older reader would pass over silently. Schema 5
-adds ``graphs``, and treatments whose ops target a graph; schema 6 the ``axis`` address field, schema 7
-layer sets relative to the depth (``0.25d:0.75d``), schema 8 the model pins in ``requires``, schema 9 element
-masks (``units: {elements: ...}``), schema 10 paths (``path: [...]``, :mod:`venngram.paths`), and schema 11 whole
-attention heads (``units: {heads: ...}``). Schema 12 adds the ``passes`` field for activation sites, and schema 13 the
-``tables`` section.
+**Versions.** ``schema_version`` is required, and this venngram reads one version of it, the current one
+(:data:`SCHEMA_VERSION`). A book written against an older schema is refused as too old, by name
+(:class:`~venngram.errors.OlderAddressSchemaError`), and ``python -m venngram.migrate <book> --write`` brings it
+current (:mod:`venngram.migrate`); a newer one is refused as newer (:class:`~venngram.errors.NewerAddressSchemaError`).
+A book written inside another document (a schedule's ``addresses``) may leave the version out and is read at the
+current one. A key a reader may ignore without misreading the book (``description``, ``charts``, any unknown top-level
+key) never changes the version; a key that changes what a set selects does.
 
 **Requirements are declared.** ``requires.structure`` is the structure a consumer must provide (``physical`` block
 indices, or a ``vocabulary`` of components). ``requires.naming_scheme`` names the vocabulary a book's ``name``,
@@ -87,7 +79,7 @@ only vocabulary-neutral fields (``role``, ``layers``, ``component``) need not de
 
 **What a book was written against is pinned.** A book that names latent models (``module:latent_models.sae``,
 ``role: latent:sae``) selects the same tensors wherever it loads, but it means the same thing only on the base model and
-the dictionaries it was written for. Its ``requires`` records them (schema 8):
+the dictionaries it was written for. Its ``requires`` records them:
 
 .. code-block:: yaml
 
@@ -126,39 +118,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from venngram.address import _contains_path, And, Expr, Guarded, Minus, Or, parse, references, rename_refs, terms
+from venngram.address import And, Expr, Guarded, Minus, Or, parse, references, rename_refs, terms
 from venngram.address import Path as PathExpr
-from venngram.errors import AddressError, NewerAddressSchemaError, PinMismatchError, VenngramError
+from venngram.errors import (AddressError, NewerAddressSchemaError, OlderAddressSchemaError, PinMismatchError,
+                             VenngramError)
 from venngram.units import sidecar_root
 
-SCHEMA_VERSION = 1
-SCHEMA_WINDOW = (1, 13)
-#: The first schema whose sets may use the ``of`` field (a key that changes what a consumer acts on).
-OF_SCHEMA = 2
-#: The first schema whose treatments may carry a ``weights`` section (ops on parameters).
-WEIGHTS_SCHEMA = 3
-#: The first schema whose treatments may carry a ``gradients`` section (ops on parameter gradients) or a ``readout``
-#: (what a stage's gradients are taken of).
-GRADIENTS_SCHEMA = 4
-#: The first schema with a ``graphs`` section (graph subsets its treatments apply).
-GRAPHS_SCHEMA = 5
-#: The first schema whose sets may use the ``axis`` field (which dimension of a gradient a unit set indexes).
-AXIS_SCHEMA = 6
-#: The first schema whose layer sets may give a position as a fraction of the depth (``layers: 0.25d:0.75d``).
-DEPTH_SCHEMA = 7
-#: The first schema whose ``requires`` may pin the models a book was written against (``base_model``,
-#: ``latent_models``): an older venngram would pass over them silently.
-PINS_SCHEMA = 8
-#: The first schema whose sets may use an element mask (``units: {elements: {file, key, sha256}}``).
-ELEMENTS_SCHEMA = 9
-#: The first schema whose sets may be paths (``path: [...]``, :mod:`venngram.paths`).
-PATHS_SCHEMA = 10
-#: The first schema whose sets may select whole heads (``units: {heads: ...}``).
-HEADS_SCHEMA = 11
-#: The first schema whose sets may address an execution pass.
-PASSES_SCHEMA = 12
-#: The first schema with a ``tables`` section (unit tables its treatments read).
-TABLES_SCHEMA = 13
+#: The address book schema this venngram writes and reads, the only one it reads (:mod:`venngram.migrate` brings an
+#: older book current).
+SCHEMA_VERSION = 13
 PORTABILITY = ("family", "checkpoint")
 STRUCTURE_LEVELS = ("physical", "vocabulary")
 _SET_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
@@ -192,14 +160,12 @@ def _version(doc: Mapping[str, Any], source: str) -> int:
     version = doc.get("schema_version")
     if not isinstance(version, int) or isinstance(version, bool):
         raise AddressError(f"{source}: `schema_version` is required and is an integer (currently {SCHEMA_VERSION}).")
-    lo, hi = SCHEMA_WINDOW
-    if version > hi:
+    if version > SCHEMA_VERSION:
         raise NewerAddressSchemaError(f"{source}: schema_version {version} was written by a newer venngram (this one "
-                                      f"reads {lo} to {hi}); upgrade venngram.", kind="address_book", version=version,
-                                      newest=hi)
-    if version < lo:
-        raise AddressError(f"{source}: schema_version {version} is older than this venngram reads ({lo} to {hi}); "
-                           "re-publish the book against a current schema.")
+                                      f"reads {SCHEMA_VERSION}); upgrade venngram.", kind="address_book",
+                                      version=version, newest=SCHEMA_VERSION)
+    if version < SCHEMA_VERSION:
+        raise OlderAddressSchemaError(source, kind="address_book", version=version, current=SCHEMA_VERSION)
     return version
 
 
@@ -242,25 +208,6 @@ class AddressBook:
     """Unit tables by name (each a :class:`venngram.tables.UnitTable`), from the ``tables`` section."""
 
     @classmethod
-    def needed_schema(cls, doc: Mapping[str, Any], *, source: str = "<inline>",
-                      base_dir: str | Path | None = None) -> int:
-        """The lowest address book schema that holds ``doc``: what a writer stamps, so a reader of any version that
-        holds the book's features reads it. A ``schema_version`` in ``doc`` is ignored.
-
-        >>> AddressBook.needed_schema({"sets": {"top": "layers:-4:"}})
-        1
-        >>> AddressBook.needed_schema({"schema_version": 13, "sets": {"grads": "module:q_proj & of:grad"}})
-        2
-
-        Raises:
-            AddressError: If the book is malformed, as :meth:`from_mapping` refuses it.
-        """
-        if not isinstance(doc, Mapping):
-            raise AddressError(f"{source}: an address book is a mapping, got {type(doc).__name__}.")
-        body = {k: v for k, v in doc.items() if k != "schema_version"}
-        return cls.from_mapping(body, source=source, base_dir=base_dir, inline=True).schema_version
-
-    @classmethod
     def from_mapping(cls, doc: Mapping[str, Any], *, source: str = "<inline>", base_dir: str | Path | None = None,
                      inline: bool = False, _loading: tuple[str, ...] = ()) -> "AddressBook":
         """Load a book from its mapping.
@@ -270,16 +217,18 @@ class AddressBook:
             source: Where it came from, for messages.
             base_dir: The directory relative imports resolve against (the current directory when ``None``).
             inline: A book written inside another document (a schedule's ``addresses`` key): ``schema_version`` and
-                ``name`` default to the current version (the one its sets need) and ``source``.
+                ``name`` default to the current version and ``source``.
 
         Raises:
+            OlderAddressSchemaError: If the book is of an older schema (:mod:`venngram.migrate` brings it current).
+            NewerAddressSchemaError: If it is of a newer schema than this venngram reads.
             AddressError: If the book is malformed, an import cannot load or forms a cycle, a reference names no set,
                 or the sets' references form a cycle.
         """
         if not isinstance(doc, Mapping):
             raise AddressError(f"{source}: an address book is a mapping, got {type(doc).__name__}.")
         version = doc.get("schema_version", SCHEMA_VERSION if inline else None)
-        _version({**doc, "schema_version": version}, source)
+        version = _version({**doc, "schema_version": version}, source)
         applies_to = dict(doc.get("applies_to") or {})
         portability = doc.get("portability", "family")
         _check_portability(portability, applies_to, source)
@@ -293,12 +242,6 @@ class AddressBook:
             raise AddressError(f"{source}: `requires.naming_scheme` is a view's naming scheme, a non-empty string"
                                f" such as `physical` or `tl`, got {scheme!r}.")
         requires.update(_pins(requires, source))
-        pinned = sorted(k for k in PIN_KEYS if k in requires)
-        if pinned and inline and "schema_version" not in doc:
-            version = max(version, PINS_SCHEMA)
-        if pinned and version < PINS_SCHEMA:
-            raise AddressError(f"{source}: `requires` pins {pinned}, which needs address book schema {PINS_SCHEMA}, "
-                               f"not {version}: an older venngram would pass over them silently.")
         if portability == "checkpoint" and "base_model" in requires:
             base = requires["base_model"]
             if not any(m["id"] == base["id"] and str(m["revision"]) == base["revision"]
@@ -307,17 +250,6 @@ class AddressBook:
                                    "among the checkpoint's pinned `applies_to.models`.")
         graphs = _graphs(doc.get("graphs"), source, base_dir) if doc.get("graphs") is not None else {}
         tables = _tables(doc.get("tables"), source, base_dir) if doc.get("tables") is not None else {}
-        if graphs and inline and "schema_version" not in doc:
-            version = max(version, GRAPHS_SCHEMA)
-        if graphs and version < GRAPHS_SCHEMA:
-            raise AddressError(f"{source}: `graphs` needs address book schema {GRAPHS_SCHEMA}, not {version}: an older "
-                               "venngram would pass over it silently.")
-        if tables and inline and "schema_version" not in doc:
-            version = max(version, TABLES_SCHEMA)
-        if tables and version < TABLES_SCHEMA:
-            raise AddressError(f"{source}: `tables` needs address book schema {TABLES_SCHEMA}, not {version}: an "
-                               "older venngram would not fetch the tables it names, and would leave its treatments' "
-                               "values to a caller.")
         raw_sets = doc.get("sets")
         if not isinstance(raw_sets, Mapping) or not (raw_sets or graphs):
             raise AddressError(f"{source}: `sets` is a non-empty mapping of set names to addresses (it may be empty "
@@ -332,77 +264,13 @@ class AddressBook:
                     own[set_name] = parse(address)
                 except VenngramError as err:
                     raise AddressError(f"{source}: set `{set_name}`: {err}") from err
-        uses_of = sorted(n for n, expr in own.items() if any(t.of is not None for t in terms(expr)))
-        if uses_of and inline and "schema_version" not in doc:
-            version = max(version, OF_SCHEMA)  # an inline book takes the version its sets need
-        uses_axis = sorted(n for n, expr in own.items() if any(t.axis is not None for t in terms(expr)))
-        if uses_axis and inline and "schema_version" not in doc:
-            version = max(version, AXIS_SCHEMA)
-        uses_depth = sorted(n for n, expr in own.items()
-                            if any(t.layers is not None and t.layers.depth_relative for t in terms(expr)))
-        if uses_depth and inline and "schema_version" not in doc:
-            version = max(version, DEPTH_SCHEMA)
         uses_elements = sorted(n for n, expr in own.items()
                                if any(t.units is not None and t.units.is_elements for t in terms(expr)))
-        if uses_elements and inline and "schema_version" not in doc:
-            version = max(version, ELEMENTS_SCHEMA)
-        if uses_elements and version < ELEMENTS_SCHEMA:
-            raise AddressError(f"{source}: the sets {uses_elements} use an element mask, which needs address book "
-                               f"schema {ELEMENTS_SCHEMA}, not {version}: an older venngram would refuse it by name "
-                               "rather than pass over it.")
         if uses_elements and portability != "checkpoint":
             raise AddressError(f"{source}: the sets {uses_elements} use an element mask, which keeps individual "
                                "weights of one checkpoint's tensors, so the book is `portability: checkpoint` and pins "
                                "its model in `applies_to.models`.")
-        uses_paths = sorted(n for n, expr in own.items() if _contains_path(expr))
-        if uses_paths and inline and "schema_version" not in doc:
-            version = max(version, PATHS_SCHEMA)
-        if uses_paths and version < PATHS_SCHEMA:
-            raise AddressError(f"{source}: the sets {uses_paths} are paths, which need address book schema "
-                               f"{PATHS_SCHEMA}, not {version}: an older venngram would refuse them by name rather "
-                               "than pass over them.")
-        uses_heads = sorted(n for n, expr in own.items()
-                            if any(t.units is not None and t.units.heads is not None for t in terms(expr)))
-        if uses_heads and inline and "schema_version" not in doc:
-            version = max(version, HEADS_SCHEMA)
-        if uses_heads and version < HEADS_SCHEMA:
-            raise AddressError(f"{source}: the sets {uses_heads} select whole heads, which needs address book "
-                               f"schema {HEADS_SCHEMA}.")
-        uses_passes = sorted(n for n, expr in own.items() if _uses_passes(expr))
-        if uses_passes and inline and "schema_version" not in doc:
-            version = max(version, PASSES_SCHEMA)
-        if uses_passes and version < PASSES_SCHEMA:
-            raise AddressError(f"{source}: the sets {uses_passes} select execution passes, which needs address book "
-                               f"schema {PASSES_SCHEMA}.")
         _check_graph_waypoints(own, graphs, portability, source)
-        if uses_depth and version < DEPTH_SCHEMA:
-            raise AddressError(f"{source}: the sets {uses_depth} give layers as a fraction of the depth, which needs "
-                               f"address book schema {DEPTH_SCHEMA}, not {version}: an older venngram would refuse it "
-                               "by name rather than pass over it.")
-        if uses_axis and version < AXIS_SCHEMA:
-            raise AddressError(f"{source}: the sets {uses_axis} use the `axis` field, which needs address book schema "
-                               f"{AXIS_SCHEMA}, not {version}: an older venngram would refuse it by name rather than "
-                               "pass over it.")
-        raw_treatments = doc.get("treatments")
-        with_weights = sorted(n for n, body in raw_treatments.items()
-                              if isinstance(body, Mapping) and "weights" in body) \
-            if isinstance(raw_treatments, Mapping) else []
-        with_gradients = sorted(n for n, body in raw_treatments.items()
-                                if isinstance(body, Mapping) and ("gradients" in body or _states_readout(body))) \
-            if isinstance(raw_treatments, Mapping) else []
-        if with_weights and inline and "schema_version" not in doc:
-            version = max(version, WEIGHTS_SCHEMA)
-        if with_gradients and inline and "schema_version" not in doc:
-            version = max(version, GRADIENTS_SCHEMA)
-        for names, key, needed in ((with_weights, "weights", WEIGHTS_SCHEMA),
-                                   (with_gradients, "gradients` or a `readout", GRADIENTS_SCHEMA)):
-            if names and version < needed:
-                raise AddressError(f"{source}: the treatments {names} have `{key}`, which need address book schema "
-                                   f"{needed}, not {version}: an older venngram would pass over them silently.")
-        if uses_of and version < OF_SCHEMA:
-            raise AddressError(f"{source}: the sets {uses_of} use the `of` field, which needs address book schema "
-                               f"{OF_SCHEMA}, not {version}: an older venngram would refuse it by name rather than "
-                               "pass over it.")
         imports = cls._load_imports(doc.get("imports") or {}, source, base_dir, _loading)
         known = {k for k in own} | {f"{ns}.{s}" for ns, book in imports.items() for s in book.sets()}
         extra = {k: v for k, v in doc.items() if k not in _KNOWN_KEYS}
@@ -718,13 +586,6 @@ def _uses_passes(expr: Expr) -> bool:
                for t in terms(w.address))
 
 
-def _states_readout(body: Mapping[str, Any]) -> bool:
-    """Whether a treatment states a readout, for itself or for a stage."""
-    stages = body.get("stages")
-    return "readout" in body or (isinstance(stages, list) and any(isinstance(st, Mapping) and "readout" in st
-                                                                  for st in stages))
-
-
 _KNOWN_KEYS = ("schema_version", "name", "description", "portability", "applies_to", "requires", "imports", "sets",
                "treatments", "graphs", "tables")
 
@@ -818,15 +679,10 @@ def diff_lock(lock: Mapping[str, Any], selections: Mapping[str, Mapping[str, tup
 
 __all__ = [
     "AddressBook",
-    "AXIS_SCHEMA",
-    "DEPTH_SCHEMA",
-    "TABLES_SCHEMA",
     "diff_lock",
-    "GRAPHS_SCHEMA",
     "make_lock",
     "PORTABILITY",
     "register_uri_resolver",
     "SCHEMA_VERSION",
-    "SCHEMA_WINDOW",
     "STRUCTURE_LEVELS",
 ]

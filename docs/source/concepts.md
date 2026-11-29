@@ -55,5 +55,6 @@ name.
 
 ## Versions
 
-Every document kind carries one integer `schema_version`, and a reader refuses a document newer than it understands,
-by name. See [Versions](versions.md) for each kind's current version.
+Every document kind carries one integer `schema_version`, and a reader reads only its kind's current version: it refuses
+an older document as too old and a newer one as newer, by name. `python -m venngram.migrate` brings an older document
+current. See [Versions](versions.md) for each kind's current version.

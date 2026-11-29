@@ -21,8 +21,9 @@ specification of the neural traces it targets.
 > schemas. Changes follow one published policy (`venngram.deprecation`): a name deprecated in `0.N` still works in
 > `0.N`, with a `VenngramDeprecationWarning`, and is refused in `0.N+1`; set `VENNGRAM_STRICT=1` to turn those warnings
 > into errors and find them early. Pin a compatible range (`venngram>=0.1,<0.2`) so a breaking release never reaches
-> you unannounced. Every document carries its kind's schema version, and a reader refuses a newer one by name
-> ([Versions](https://venngram.readthedocs.io/en/latest/versions.html)). Design discussion:
+> you unannounced. Every document carries its kind's schema version, and a reader reads only the current one: it
+> refuses an older document as too old and a newer one as newer, by name, and `python -m venngram.migrate` brings an
+> older document current ([Versions](https://venngram.readthedocs.io/en/latest/versions.html)). Design discussion:
 > [finetuning-scheduler#153](https://github.com/speediedan/finetuning-scheduler/issues/153).
 
 ## Contents

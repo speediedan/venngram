@@ -52,7 +52,7 @@ class Hybrid(nn.Module):
 
 
 HYBRID = """
-schema_version: 2
+schema_version: 7
 architecture: Hybrid
 kinds:
   mixer: {output: tensor, sublayer: true}
@@ -111,7 +111,7 @@ class Seq2Seq(nn.Module):
 
 
 SEQ2SEQ = {
-    "schema_version": 2, "architecture": "Seq2Seq",
+    "schema_version": 7, "architecture": "Seq2Seq",
     "stacks": {"encoder": {"module": "enc.{i}"}, "decoder": {"module": "dec.{i}"}},
     "kinds": {"cross_attn": {"output": "tensor", "sublayer": True}},
     "components": {
@@ -149,7 +149,7 @@ class Probe(nn.Module):
 
 
 def test_a_model_without_a_block_list_and_a_registered_map():
-    register(from_document({"schema_version": 2, "architecture": "Probe", "components": {
+    register(from_document({"schema_version": 7, "architecture": "Probe", "components": {
         "trunk": {"module": "backbone", "kind": "linear"}, "unembed": {"module": "head", "kind": "unembed"}}}))
     try:
         model = Probe()

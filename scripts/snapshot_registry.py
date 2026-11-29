@@ -37,7 +37,8 @@ def snapshot(location: str, out: Path) -> None:
     docs, contents = [], {}
     for subject in subjects:
         candidates = registry.rows("component_map", subject, locations=[location])
-        row = next((r for r in candidates if r.status not in ("failed", "invalidated")), None)
+        # The row this venngram would serve: a document at another schema is passed over, as a lookup passes over it.
+        row = next((r for r in candidates if r.status not in ("failed", "invalidated") and registry.readable(r)), None)
         if row is None:
             raise ValueError(f"No usable map for {subject!r} in {location}.")
         reference = Reference.parse(row.reference)
