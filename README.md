@@ -7,15 +7,14 @@
 
 # venngram
 
-## A set-algebraic protocol for model addressing
+<h3>A set-algebraic protocol for model addressing</h3>
 
 venngram is a cross-architecture, data-only way to share precisely which parts of a model you mean and what to do to
 them.
 
 An address can name:
 
-- tensors, for tuning;
-- activation sites, for steering and capture;
+- tensors and activation sites;
 - units inside either: neurons, latent features, attention heads, featurizer blocks and subspaces.
 
 Name a slice once and combine slices with set algebra (`&`, `|`, `-`). One address selects the same parts on every
