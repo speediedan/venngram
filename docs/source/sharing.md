@@ -7,6 +7,28 @@
 - The **registry** is an index over many manifests (parquet, partitioned by kind and subject). Lookup takes the best
   verified map for an architecture and passes over documents newer than the reader understands.
 
+% Each figure is written twice, a light and a dark copy, and the theme shows one: edit both captions together.
+
+```{figure} _static/diagrams/publishing-light.svg
+:figclass: only-light
+:width: 100%
+:alt: An author publishes a directory and its manifest to a store; the registry crawls manifests into an index that serves the best verified, readable map; a reader fetches by exact reference; conformance loads every document and checks books against consumers' support records.
+
+Publishing, finding and checking documents. A reference without a revision follows the latest snapshot. `@revision` pins
+a commit and `#sha256` pins the content. Lookup takes the best verified map for an architecture and passes over
+documents newer than the reader understands, so publishing a newer schema never breaks an older reader.
+```
+
+```{figure} _static/diagrams/publishing-dark.svg
+:figclass: only-dark
+:width: 100%
+:alt: An author publishes a directory and its manifest to a store; the registry crawls manifests into an index that serves the best verified, readable map; a reader fetches by exact reference; conformance loads every document and checks books against consumers' support records.
+
+Publishing, finding and checking documents. A reference without a revision follows the latest snapshot. `@revision` pins
+a commit and `#sha256` pins the content. Lookup takes the best verified map for an architecture and passes over
+documents newer than the reader understands, so publishing a newer schema never breaks an older reader.
+```
+
 ## Manifests and stores
 
 A directory of venngram documents (a Hub repository, a bucket prefix, a local folder) lists them in `venngram.yaml`:

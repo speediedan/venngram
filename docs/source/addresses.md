@@ -16,6 +16,28 @@ An address names a slice of a model: tensors, activation sites, or units inside 
 - **Roles** say what a tensor *is*: `base`, `adapter[:name]`, `intervention[:name]`, `latent:<name>`, `fitted` or
   `artifact`. An address says *which* tensors.
 
+% Each figure is written twice, a light and a dark copy, and the theme shows one: edit both captions together.
+
+```{figure} _static/diagrams/address-resolution-light.svg
+:figclass: only-light
+:width: 100%
+:alt: Each term of an address resolves to a set of tensors through the structure provider, and the set algebra combines those sets into the selected tensors with their roles.
+
+Resolution is the only step that knows an architecture, and it learns it only from a provider. A term with `point` makes
+the target an activation site, and `units` selects coordinates along a tensor's or site's unit axis. `of: grad` says to
+act on gradients without changing what is selected.
+```
+
+```{figure} _static/diagrams/address-resolution-dark.svg
+:figclass: only-dark
+:width: 100%
+:alt: Each term of an address resolves to a set of tensors through the structure provider, and the set algebra combines those sets into the selected tensors with their roles.
+
+Resolution is the only step that knows an architecture, and it learns it only from a provider. A term with `point` makes
+the target an activation site, and `units` selects coordinates along a tensor's or site's unit axis. `of: grad` says to
+act on gradients without changing what is selected.
+```
+
 ## Fields and the string form
 
 An address is a record whose fields intersect:

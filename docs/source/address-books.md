@@ -3,6 +3,34 @@
 An address book gives addresses names, so a selection is shared as one document. It may also carry
 [treatments](treatments.md) (what is done to its sets) and the [findings and values](findings.md) they read.
 
+A book holds named **sets** and **imports**, and optionally **treatments** (what is done to the sets, for one pinned
+model revision), **graphs** and **tables**. Everything large lives in a document or sidecar beside the book, cited by
+sha256, so a changed file is refused rather than re-read.
+
+% Each figure is written twice, a light and a dark copy, and the theme shows one: edit both captions together.
+
+```{figure} _static/diagrams/address-book-light.svg
+:figclass: only-light
+:width: 100%
+:alt: A treatment's op targets a set or a graph subset and reads its value from a unit table; the book cites sidecar unit sets, imported books, unit tables, graph subsets and weight patches by hash.
+
+Inside an address book. Solid boxes are documents, dashed ones sidecars that a reader never opens on its own. An op's
+target names a set (or a graph subset), and its value is a `dose`, a per-unit `doses` table, or `from` a column of a
+unit table or of a graph, through declared transforms. `weights` ops change parameters before any stage, `gradients` ops
+act on each step's parameter gradients, and a `readout` says what a gradient op's gradient is taken of.
+```
+
+```{figure} _static/diagrams/address-book-dark.svg
+:figclass: only-dark
+:width: 100%
+:alt: A treatment's op targets a set or a graph subset and reads its value from a unit table; the book cites sidecar unit sets, imported books, unit tables, graph subsets and weight patches by hash.
+
+Inside an address book. Solid boxes are documents, dashed ones sidecars that a reader never opens on its own. An op's
+target names a set (or a graph subset), and its value is a `dose`, a per-unit `doses` table, or `from` a column of a
+unit table or of a graph, through declared transforms. `weights` ops change parameters before any stage, `gradients` ops
+act on each step's parameter gradients, and a `readout` says what a gradient op's gradient is taken of.
+```
+
 Named sets live in versioned YAML documents. They are data only, so loading one runs no code.
 
 ```yaml

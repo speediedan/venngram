@@ -14,6 +14,30 @@ so a book asking for more is refused by name before anything runs. Everything is
 safetensors sidecars for bulk data), shareable through **stores** and discoverable through a federated **registry**.
 venngram never executes anything: it declares, validates and resolves, and the consumer acts.
 
+% Each figure is written twice, a light and a dark copy, and the theme shows one: edit both captions together.
+
+```{figure} _static/diagrams/one-book-every-tool-light.svg
+:figclass: only-light
+:width: 100%
+:alt: One address book is read by every consumer, finetuning-scheduler and interpretune today and any other tool that declares support; each resolves the book's addresses through a tunable view built from component maps, which places the model's tensors.
+
+One set of documents, read by every tool. Any consumer may read any part of a book: sets, treatments, tables and graphs,
+limited only by what its support record declares. No tool's code appears in a book, and neither book nor view names an
+adapter library: those arrive as data (overlay maps). The dashed boxes are consumers the protocol is designed for, not
+ones that exist today.
+```
+
+```{figure} _static/diagrams/one-book-every-tool-dark.svg
+:figclass: only-dark
+:width: 100%
+:alt: One address book is read by every consumer, finetuning-scheduler and interpretune today and any other tool that declares support; each resolves the book's addresses through a tunable view built from component maps, which places the model's tensors.
+
+One set of documents, read by every tool. Any consumer may read any part of a book: sets, treatments, tables and graphs,
+limited only by what its support record declares. No tool's code appears in a book, and neither book nor view names an
+adapter library: those arrive as data (overlay maps). The dashed boxes are consumers the protocol is designed for, not
+ones that exist today.
+```
+
 ## Who uses it, and who could
 
 venngram is a protocol, not a feature of one tool. Two packages consume it today, and they are meant to be the first
