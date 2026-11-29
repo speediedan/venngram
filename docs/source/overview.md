@@ -1,9 +1,11 @@
 # Overview
 
-## What venngram is
+## A set-algebraic protocol for model addressing
 
-**venngram is a set-algebraic protocol for model addressing.** It is a cross-architecture, data-only way to share
-precisely *which parts of a model you mean*, and optionally *what to do to them*. An address can name:
+venngram is a cross-architecture, data-only way to share precisely *which parts of a model you mean* and *what to do
+to them*.
+
+An address can name:
 
 - tensors, for tuning;
 - activation sites, for steering and capture;

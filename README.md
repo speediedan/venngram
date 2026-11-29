@@ -1,14 +1,18 @@
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/logo/venngram-mark-dark.svg">
-  <img alt="venngram" src="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/logo/venngram-mark-light.svg" width="280">
+  <img alt="venngram" src="https://raw.githubusercontent.com/speediedan/venngram/main/docs/source/_static/logo/venngram-mark-light.svg" width="220">
 </picture>
 </p>
 
 # venngram
 
-**A set-algebraic protocol for model addressing.** venngram is a cross-architecture, data-only way to share precisely
-which parts of a model you mean, and optionally what to do to them. An address can name:
+## A set-algebraic protocol for model addressing
+
+venngram is a cross-architecture, data-only way to share precisely which parts of a model you mean and what to do to
+them.
+
+An address can name:
 
 - tensors, for tuning;
 - activation sites, for steering and capture;

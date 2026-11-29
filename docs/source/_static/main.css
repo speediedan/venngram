@@ -33,5 +33,5 @@
 
 /* a taller header than the theme's 4rem, so the logo it holds (the header's height less its padding) is larger */
 :root {
-    --pst-header-height: 5.5rem;
+    --pst-header-height: 4.75rem;
 }
