@@ -1,7 +1,7 @@
 # Versions and evolution
 
 Published documents outlive the venngram that wrote them, so every document kind carries one integer
-`schema_version`. These are the current versions, which new documents are written at:
+`schema_version`. These are the current versions; a reader refuses a document newer than the version it knows:
 
 | kind | schema version |
 | --- | --- |

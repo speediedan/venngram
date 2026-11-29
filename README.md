@@ -2,9 +2,9 @@
 
 **A set-algebraic protocol for model addressing.** venngram is one shared, data-only way to say which parts of a
 model you mean (tensors for tuning, activation sites for steering and capture, and units inside either: neurons, latent
-features, attention heads, featurizer blocks, subspaces) and, optionally, what to do to them. You name a slice once, combine slices with set algebra (`&`, `|`,
-`-`), and share them as versioned documents that any tool can read and no tool owns. venngram declares, validates and
-resolves; the tool that reads a document does the work.
+features, attention heads, featurizer blocks, subspaces) and, optionally, what to do to them. You name a slice once,
+combine slices with set algebra (`&`, `|`, `-`), and share them as versioned documents that any tool can read and no
+tool owns. venngram declares, validates and resolves; the tool that reads a document does the work.
 
 **The name** joins *Venn*, for the set algebra (unions, intersections, differences, overlapping regions), and *engram*,
 neuroscience's term for the physical trace of a memory or function in the brain. A venngram is a set-algebraic
