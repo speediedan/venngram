@@ -5,6 +5,8 @@ The [candidate map](inkling2_mini.yaml) describes the text forward of the
 Its module paths and visits follow the
 [pinned model implementation](https://github.com/huggingface/transformers/blob/e3a65e2c21abb9c25a03704f2f25852f9ad03a18/src/transformers/models/inkling2_loop/modeling_inkling2_loop.py).
 The vision tower is mapped as one parameter component. The map's execution section covers text sites.
+The published [verification record](https://huggingface.co/datasets/speediedan/venngram-registry/blob/bca6693a620bdd5152c3f78002f8e7eb16c038bb/records/inkling2_mini.yaml)
+pins both revisions and the map digest. Registry lookup reads the verified schema 7 map without importing the model.
 
 ## Weight layers and execution visits
 
@@ -14,9 +16,9 @@ weight for all three visits. The measured query, key, value and output rows plac
 inside their wrapper modules, so unit axes and whole-head selections still work there.
 
 ```python
-from venngram.maps import load_component_map
+from venngram.maps import component_map_for
 
-cmap = load_component_map("registry/candidates/inkling2_mini.yaml")
+cmap = component_map_for("Inkling2LoopForConditionalGeneration", strict=True)
 active, = cmap.execution.resolve("point:state.active & layers:12 & passes:3")
 raw, = cmap.execution.resolve("point:message.raw.q & layers:12 & passes:3")
 gate, = cmap.execution.resolve("point:message.gated.q & layers:12 & passes:3")
