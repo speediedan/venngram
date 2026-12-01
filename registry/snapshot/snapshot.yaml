@@ -1,5 +1,5 @@
-registry: hub-dataset:speediedan/venngram-registry/index@df16ef0165b393313701b7ac1c52af686f300467
-generation: generations/20261129T040005Z-56e02334
+registry: hub-dataset:speediedan/venngram-registry/index@ef197ede09aa377e9f66f628e3879f4927346a59
+generation: generations/20261201T002640Z-41ddb668
 documents:
 - subject: GPT2LMHeadModel
   path: maps/gpt2.yaml
@@ -17,6 +17,10 @@ documents:
   path: maps/gemma3_multimodal.yaml
   reference: hub-dataset:speediedan/venngram-registry@0f2a3a355665fe4909c23ea528163d1d2d368ef0:maps/v7/gemma3_multimodal.yaml#bcd43da6d55b9c797836eb7df98466629917f2b6c0997d0bd30ca68743d6151b
   sha256: bcd43da6d55b9c797836eb7df98466629917f2b6c0997d0bd30ca68743d6151b
+- subject: Inkling2LoopForConditionalGeneration
+  path: maps/inkling2_mini.yaml
+  reference: hub-dataset:speediedan/venngram-registry@bca6693a620bdd5152c3f78002f8e7eb16c038bb:maps/v7/inkling2_mini.yaml#8eb44c0a5635f0bc4ee428cfebf4abed810b01185f9b37e5062a02a3e2f2a3e6
+  sha256: 8eb44c0a5635f0bc4ee428cfebf4abed810b01185f9b37e5062a02a3e2f2a3e6
 - subject: LlamaForCausalLM
   path: maps/llama.yaml
   reference: hub-dataset:speediedan/venngram-registry@0f2a3a355665fe4909c23ea528163d1d2d368ef0:maps/v7/llama.yaml#93d95a6393bc4afaa73786746784d66f5ae3ca3d2e877bcd6119a9823dc4a0cd
