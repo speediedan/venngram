@@ -82,7 +82,7 @@ def test_a_treatment_uses_it_and_a_consumer_must_honour_it():
 SOFT_CLIP = {"name": "soft_clip", "operand": ["none"], "params": {"bound": {"type": "float", "required": True,
                                                                              "range": [0.0, 100.0]}},
              "targets": ["activation", "units"], "value": "none", "composition": "ordered"}
-DOC = {"schema_version": 3, "kind": "op_specs", "name": "example-tensor-ops", "ops": [SOFT_CLIP]}
+DOC = {"schema_version": 4, "kind": "op_specs", "name": "example-tensor-ops", "ops": [SOFT_CLIP]}
 
 
 def test_a_published_op_validates_a_treatment_without_its_code():
@@ -107,14 +107,14 @@ def test_declarations_round_trip_through_the_writer():
                   at_least_one_of=("by",), of=("value",))
     doc = write_op_specs([spec], name="mine", description="what I registered")
     assert doc["kind"] == "op_specs" and doc["description"] == "what I registered"
-    assert doc["schema_version"] == OP_SPECS_SCHEMA_VERSION == 3  # the current schema, whatever the ops declare
+    assert doc["schema_version"] == OP_SPECS_SCHEMA_VERSION == 4  # the current schema, whatever the ops declare
     (back,) = read_op_specs(yaml.safe_load(yaml.safe_dump(doc)), register=False)
     assert back == spec and "nudge" not in OPS
     assert op_spec_from_mapping(op_spec_to_mapping(OPS["clamp"])) == OPS["clamp"]
 
 
 @pytest.mark.parametrize("change, error, match", [
-    (lambda d: d.update(schema_version=4), NewerSchemaError, "op_specs schema 4 is newer"),
+    (lambda d: d.update(schema_version=5), NewerSchemaError, "op_specs schema 5 is newer"),
     (lambda d: d.update(schema_version=0), OlderSchemaError, "op_specs document is schema 0, older"),
     (lambda d: d.pop("schema_version"), ValueError, "`schema_version` is required"),
     (lambda d: d.update(kind="ops"), ValueError, "is `kind: op_specs`"),
@@ -135,15 +135,15 @@ def test_a_malformed_or_clashing_declaration_is_refused_by_name_and_registers_no
     assert "soft_clip" not in OPS
 
 
-@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("version", [1, 2, 3])
 def test_an_older_declaration_is_refused_by_name_and_migrates(version):
     old = {**copy.deepcopy(DOC), "schema_version": version}
     with pytest.raises(OlderSchemaError, match=rf"op_specs document is schema {version}, older than the one op_specs "
-                                               r"document schema this venngram reads \(3\)") as caught:
+                                               r"document schema this venngram reads \(4\)") as caught:
         read_op_specs(old, register=False)
-    assert (caught.value.kind, caught.value.version, caught.value.current) == ("op_specs", version, 3)
+    assert (caught.value.kind, caught.value.version, caught.value.current) == ("op_specs", version, 4)
     migrated, steps = migrate(old)
-    assert steps == [f"op_specs {version} -> 3: version only"] and migrated["schema_version"] == 3
+    assert steps == [f"op_specs {version} -> 4: version only"] and migrated["schema_version"] == 4
     assert read_op_specs(migrated, register=False)[0].name == "soft_clip"
 
 

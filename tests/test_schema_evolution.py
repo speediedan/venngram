@@ -50,9 +50,9 @@ def test_a_too_new_document_is_refused_as_newer_not_as_malformed(read, doc, kind
 @pytest.mark.parametrize("read, doc, kind, current", [
     (from_document, {**TINY, "schema_version": 6}, "component_map", 7),
     (overlay_from_document, {**LORA, "schema_version": 4}, "component_map", OVERLAY_SCHEMA_VERSION),
-    (SupportRecord.from_mapping, {"schema_version": 8, "kind": "support_record", "sections": {}}, "support_record", 9),
-    (AddressBook.from_mapping, {"schema_version": 12, "sets": {"a": "role:adapter"}}, "address_book", 13),
-    (read_op_specs, {"schema_version": 2, "kind": "op_specs", "ops": []}, "op_specs", 3),
+    (SupportRecord.from_mapping, {"schema_version": 8, "kind": "support_record", "sections": {}}, "support_record", 10),
+    (AddressBook.from_mapping, {"schema_version": 12, "sets": {"a": "role:adapter"}}, "address_book", 14),
+    (read_op_specs, {"schema_version": 2, "kind": "op_specs", "ops": []}, "op_specs", 4),
 ])
 def test_a_too_old_document_is_refused_as_older_by_name_with_the_migrate_command(read, doc, kind, current):
     with pytest.raises(OlderSchemaError, match=rf"is schema {doc['schema_version']}, older than the one .* schema this "

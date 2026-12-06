@@ -58,7 +58,7 @@ members. `{"role": "adapter", "exclude": "@top"}` is `role:adapter - @top`.
 ## Address books: define sets once
 
 ```yaml
-schema_version: 13
+schema_version: 14
 name: qwen3-tuning-sets
 portability: family          # family: roles, layers, modules, components; checkpoint: units of one model revision
 applies_to: {architectures: [Qwen3ForCausalLM]}
@@ -119,8 +119,9 @@ to every call it has on the selected layers. Shared weights use the usual parame
 `component:attn.q & layers:12`. Freeze or thaw the weight once even when it serves several passes.
 
 Load the Inkling candidate by path. `cmap.execution` is `None` on a map without a timeline. The execution resolver
-accepts `point`, `layers`, and `passes`. Resolve these addresses outside a treatment, whose ops and readouts require
-sets without `passes`.
+accepts `point`, `layers`, and `passes`. In a treatment, the stage binds the pass (`visit: {layers: [12], passes: 3}`,
+with `site` the point), and `stage.execution_sites(cmap.execution)` gives its calls. The sets its ops and readouts name
+stay without `passes`.
 
 Use each result's `module`, `call_index`, `hook` and `path` to locate the activation. Call indices start at zero and
 count calls of that module within one forward. A gate that starts on pass two has call index zero there. A module

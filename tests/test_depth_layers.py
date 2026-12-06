@@ -66,6 +66,6 @@ def test_a_depth_fraction_round_trips_and_is_refused_for_units():
 
 def test_a_book_with_depth_fractions_reads_at_the_current_schema():
     sets = {"band": {"role": "adapter", "layers": "0.25d:0.75d"}}
-    assert AddressBook.from_mapping({"schema_version": 13, "name": "b", "sets": sets}).own_sets["band"] == \
+    assert AddressBook.from_mapping({"schema_version": 14, "name": "b", "sets": sets}).own_sets["band"] == \
         parse(sets["band"])
-    assert AddressBook.from_mapping({"name": "b", "sets": sets}, inline=True).schema_version == 13
+    assert AddressBook.from_mapping({"name": "b", "sets": sets}, inline=True).schema_version == 14

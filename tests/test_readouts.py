@@ -130,7 +130,7 @@ def test_a_gradient_stage_needs_a_readout():
 
 def test_a_book_treatment_reads_its_readout():
     body = {"model": MODEL, "readout": LOGIT_DIFF, "stages": [ZERO_GRAD]}
-    book = {**readout_doc([])["book"], "schema_version": 13, "treatments": {"diff": body}}
+    book = {**readout_doc([])["book"], "schema_version": 14, "treatments": {"diff": body}}
     loaded = AddressBook.from_mapping(book)
     assert loaded.treatments["diff"].readout.terms[0].set == "answer"
     assert loaded.treatments["diff"].to_mapping()["readout"]["terms"][0]["reduce"] == "sum"
@@ -138,7 +138,7 @@ def test_a_book_treatment_reads_its_readout():
 
 def test_a_treatment_readout_refuses_execution_passes():
     body = {"model": MODEL, "readout": LOGIT_DIFF, "stages": [ZERO_GRAD]}
-    book = {"schema_version": 13, "sets": {**SETS, "answer": {**SETS["answer"], "passes": 2}},
+    book = {"schema_version": 14, "sets": {**SETS, "answer": {**SETS["answer"], "passes": 2}},
             "treatments": {"diff": body}}
     with pytest.raises(AddressError, match=r"readout term 0: set `answer` uses `passes`"):
         AddressBook.from_mapping(book)
@@ -152,5 +152,5 @@ def test_a_consumer_declares_the_reductions_it_computes():
     computes = Support(ops=frozenset({"scale"}), of=frozenset({"value", "grad"}), readouts=frozenset({"sum"}))
     assert check_support(treatment, computes) == []
     doc = SupportRecord(sections={"treatments": computes}).to_mapping()
-    assert doc["schema_version"] == 9 and doc["sections"]["treatments"]["readouts"] == ["sum"]
+    assert doc["schema_version"] == 10 and doc["sections"]["treatments"]["readouts"] == ["sum"]
     assert SupportRecord.from_mapping(doc).treatments == computes

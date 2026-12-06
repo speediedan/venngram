@@ -25,20 +25,20 @@ from venngram.store import load, publish
 from venngram.support import (as_record, CircuitSupport, register_support_section, support_sections, SupportRecord,
                               TuningSupport, UnknownSupportSectionWarning)
 
-TUNER = {"schema_version": 9, "kind": "support_record", "name": "tuner", "sections": {
+TUNER = {"schema_version": 10, "kind": "support_record", "name": "tuner", "sections": {
     "tuning": {"fields": ["role", "name", "module", "layers", "stack", "component", "leaf"], "targets": ["param"],
                "units": "none", "naming_schemes": ["physical"]}}}
 
 
 def book(sets, **top):
-    return AddressBook.from_mapping({"schema_version": 13, "name": "b", "sets": sets, **top}, source="b")
+    return AddressBook.from_mapping({"schema_version": 14, "name": "b", "sets": sets, **top}, source="b")
 
 
 def test_default_tuning_support_does_not_advertise_execution_passes():
-    doc = {"schema_version": 9, "kind": "support_record", "sections": {"tuning": {}}}
+    doc = {"schema_version": 10, "kind": "support_record", "sections": {"tuning": {}}}
     record = SupportRecord.from_mapping(doc)
     written = record.to_mapping()
-    assert written["schema_version"] == 9
+    assert written["schema_version"] == 10
     assert "passes" not in written["sections"]["tuning"]["fields"]
     assert SupportRecord.from_mapping(written) == record
 
@@ -65,26 +65,26 @@ def test_a_tuning_section_declares_the_gradient_readings_it_honours():
     sets = {"mixed": "(module:k_proj & of:value) | (module:q_proj & units:[1] & of:grad)",
             "rows": "(module:k_proj & units:[0] & of:grad) | (module:q_proj & units:[1] & of:grad)",
             "one": "module:q_proj & units:[1] & of:grad"}
-    b = AddressBook.from_mapping({"schema_version": 13, "name": "b", "sets": sets}, source="b")
+    b = AddressBook.from_mapping({"schema_version": 14, "name": "b", "sets": sets}, source="b")
     plain = TuningSupport(fields=frozenset(fields), units="unit-adapter")
     assert plain.check_book(b) == [
         "b: set `mixed`: it needs the gradient readings ['mixed-sets'], which this consumer does not honour "
         "(`gradients`: [])",
         "b: set `rows`: it needs the gradient readings ['union-masks'], which this consumer does not honour "
         "(`gradients`: [])"]
-    doc = {"schema_version": 9, "kind": "support_record", "name": "tuner", "sections": {
+    doc = {"schema_version": 10, "kind": "support_record", "name": "tuner", "sections": {
         "tuning": {"fields": fields, "units": "unit-adapter", "gradients": ["mixed-sets", "union-masks"]}}}
     record = SupportRecord.from_mapping(doc)
     assert record.tuning.gradients == {"mixed-sets", "union-masks"} and record.check_book(b) == []
-    assert record.to_mapping()["schema_version"] == 9 and SupportRecord.from_mapping(record.to_mapping()) == record
+    assert record.to_mapping()["schema_version"] == 10 and SupportRecord.from_mapping(record.to_mapping()) == record
     assert SupportRecord.from_mapping({**doc, "sections": {"tuning": {"fields": fields}}}).to_mapping()[
-        "schema_version"] == 9  # a writer stamps the current schema, whatever the record declares
+        "schema_version"] == 10  # a writer stamps the current schema, whatever the record declares
     with pytest.raises(ValueError, match=r"`gradients` names \['paths'\], which venngram does not define"):
         SupportRecord.from_mapping({**doc, "sections": {"tuning": {"gradients": ["paths"]}}})
 
 
 def test_a_shared_book_is_judged_by_the_sets_a_consumer_uses(tmp_path):
-    (tmp_path / "probes.yaml").write_text(yaml.safe_dump({"schema_version": 13, "name": "probes", "sets": {
+    (tmp_path / "probes.yaml").write_text(yaml.safe_dump({"schema_version": 14, "name": "probes", "sets": {
         "probe": {"point": "resid_post"}, "top": {"role": "adapter", "layers": "-2:"}}}))
     shared = book({"tune": "@lift - @steer", "lift": "role:adapter", "steer": {"point": "resid_post", "layers": 3},
                    "upper": "@p.top"}, imports={"p": str(tmp_path / "probes.yaml")})
@@ -100,9 +100,9 @@ def test_a_shared_book_is_judged_by_the_sets_a_consumer_uses(tmp_path):
 
 
 def test_imported_books_are_checked_under_their_namespace(tmp_path):
-    (tmp_path / "base.yaml").write_text(yaml.safe_dump({"schema_version": 13, "name": "base",
+    (tmp_path / "base.yaml").write_text(yaml.safe_dump({"schema_version": 14, "name": "base",
                                                         "sets": {"probe": {"point": "resid_post"}}}))
-    (tmp_path / "top.yaml").write_text(yaml.safe_dump({"schema_version": 13, "name": "top",
+    (tmp_path / "top.yaml").write_text(yaml.safe_dump({"schema_version": 14, "name": "top",
                                                        "imports": {"base": "./base.yaml"},
                                                        "sets": {"top": "role:adapter"}}))
     tuning = TuningSupport(fields=frozenset({"role", "point"}))
@@ -121,10 +121,10 @@ def test_a_section_the_record_omits_is_a_contract_it_does_not_offer():
 
 def test_a_record_older_than_the_current_schema_is_refused_by_name_and_migrates():
     old = {"schema_version": 1, "kind": "support_record", "name": "s", "ops": ["add"], "tokens": ["all", "prompt"]}
-    with pytest.raises(OlderSchemaError, match=r"support record is schema 1, older than .* \(9\); bring it current "
+    with pytest.raises(OlderSchemaError, match=r"support record is schema 1, older than .* \(10\); bring it current "
                                                r"with `python -m venngram.migrate <file> --write`") as caught:
         SupportRecord.from_mapping(old)
-    assert (caught.value.kind, caught.value.version, caught.value.current) == ("support_record", 1, 9)
+    assert (caught.value.kind, caught.value.version, caught.value.current) == ("support_record", 1, 10)
     migrated, _ = migrate(old)
     record = SupportRecord.from_mapping(migrated)
     assert set(record.sections) == {"treatments"} and record.treatments.tokens == frozenset({"all", "prompt"})
@@ -165,14 +165,14 @@ def test_a_registered_extension_section_is_parsed(monkeypatch):
 
 
 def test_a_circuits_section_names_graphs_nodes_features_and_levels():
-    record = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "tracer", "sections": {
+    record = SupportRecord.from_mapping({"schema_version": 10, "kind": "support_record", "name": "tracer", "sections": {
         "circuits": {"graphs": ["attribution"], "nodes": ["feature", "error", "embedding", "logit"],
                      "features": ["clt", "transcoder"], "levels": ["traced", "pruned"]}}})
     assert record.circuits == CircuitSupport(graphs=frozenset({"attribution"}),
                                              nodes=frozenset({"feature", "error", "embedding", "logit"}),
                                              features=frozenset({"clt", "transcoder"}),
                                              levels=frozenset({"traced", "pruned"}))
-    assert SupportRecord.from_mapping(record.to_mapping()) == record and record.to_mapping()["schema_version"] == 9
+    assert SupportRecord.from_mapping(record.to_mapping()) == record and record.to_mapping()["schema_version"] == 10
 
 
 def test_a_schema_8_record_is_refused_and_migrate_renames_its_sections():
@@ -182,11 +182,11 @@ def test_a_schema_8_record_is_refused_and_migrate_renames_its_sections():
         SupportRecord.from_mapping(old)
     migrated, steps = migrate(old)
     assert steps == ["support record 6 -> 9: `sections.steering` is now `treatments` and `circuits.evidence` "
-                     "`levels`"]
+                     "`levels`", "support record 9 -> 10: version only"]
     record = SupportRecord.from_mapping(migrated)
     assert record.treatments.ops == {"add"} and record.circuits.levels == {"traced"}
-    written = record.to_mapping()  # written with the schema 9 names
-    assert written["schema_version"] == 9 and set(written["sections"]) == {"treatments", "circuits"}
+    written = record.to_mapping()  # written with the current names
+    assert written["schema_version"] == 10 and set(written["sections"]) == {"treatments", "circuits"}
     assert written["sections"]["circuits"]["levels"] == ["traced"]
 
 
@@ -196,7 +196,7 @@ def test_a_schema_8_record_is_refused_and_migrate_renames_its_sections():
 ])
 def test_an_old_name_in_a_current_record_is_refused_by_name(sections, match):
     with pytest.raises(ValueError, match=match):
-        SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "sections": sections})
+        SupportRecord.from_mapping({"schema_version": 10, "kind": "support_record", "sections": sections})
 
 
 def test_steering_cannot_be_registered_as_an_extension_section():
@@ -204,7 +204,7 @@ def test_steering_cannot_be_registered_as_an_extension_section():
         register_support_section("steering", lambda doc, source: doc)
 
 
-GRAD_MASKER = {"schema_version": 9, "kind": "support_record", "name": "masker", "sections": {
+GRAD_MASKER = {"schema_version": 10, "kind": "support_record", "name": "masker", "sections": {
     "tuning": {"fields": ["role", "name", "module", "layers", "units", "of"], "targets": ["param"],
                "units": "grad-mask"}}}
 
@@ -212,7 +212,7 @@ GRAD_MASKER = {"schema_version": 9, "kind": "support_record", "name": "masker", 
 def test_a_grad_mask_consumer_takes_unit_sets_only_as_gradient_masks():
     record = SupportRecord.from_mapping(GRAD_MASKER)
     assert record.tuning.units == "grad-mask" and SupportRecord.from_mapping(record.to_mapping()) == record
-    assert record.to_mapping()["schema_version"] == 9
+    assert record.to_mapping()["schema_version"] == 10
     accepted = book({"rows": "module:q_proj & units:[0, 3] & of:grad",
                      "heads": {"module": "o_proj", "units": [1]},  # a unit set its users mask
                      "masked": "@heads & of:grad",
@@ -231,7 +231,7 @@ def test_a_grad_mask_consumer_takes_unit_sets_only_as_gradient_masks():
 
 
 @pytest.mark.parametrize("doc, match", [
-    ({**TUNER, "schema_version": 10}, "support record schema 10 is newer than this venngram reads"),
+    ({**TUNER, "schema_version": 11}, "support record schema 11 is newer than this venngram reads"),
     ({**TUNER, "ops": ["add"]}, "contracts go under `sections`"),
     ({**TUNER, "sections": {}}, "maps each contract"),
     ({**TUNER, "sections": {"tuning": {"units": "lora"}}}, "`units` is one of"),
@@ -253,9 +253,9 @@ def test_conformance_checks_books_against_tuning_sections(tmp_path, monkeypatch)
     monkeypatch.setenv("VENNGRAM_CACHE", str(tmp_path / "cache"))
     src = tmp_path / "src"
     src.mkdir()
-    (src / "lora.yaml").write_text(yaml.safe_dump({"schema_version": 13, "name": "lora",
+    (src / "lora.yaml").write_text(yaml.safe_dump({"schema_version": 14, "name": "lora",
                                                    "sets": {"top": "role:adapter & layers:-4:"}}))
-    (src / "probe.yaml").write_text(yaml.safe_dump({"schema_version": 13, "name": "probe",
+    (src / "probe.yaml").write_text(yaml.safe_dump({"schema_version": 14, "name": "probe",
                                                     "sets": {"probe": {"point": "resid_post"}}}))
     (src / "tuner.yaml").write_text(yaml.safe_dump(TUNER))
     publish("local", str(tmp_path / "pub"), src, documents=[("address_book", "lora.yaml"),

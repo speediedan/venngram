@@ -1,0 +1,11 @@
+# Golden fixture: a support record at schema 10, as published. Never edit it;
+# add a fixture for a new schema instead.
+schema_version: 10
+kind: support_record
+name: golden-passes
+sections:
+  treatments:
+    ops: [add, low_rank_affine]
+    targets: [activation]
+    tokens: [all, last]
+    passes: true

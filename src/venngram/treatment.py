@@ -63,6 +63,28 @@ override them only if its spec allows. ``prompt`` is every position of the input
 ``generated`` is every position the consumer generates, at each decode step (a consumer that does not generate
 refuses it by name).
 
+**Visits**: on a model that runs a layer more than once in a forward, a stage applies at every call of its site unless
+its ``visit`` names one pass of explicit layers. The site is then a point of the component map's ``execution`` section
+(:mod:`venngram.maps.execution`), and :meth:`Stage.execution_sites` gives the calls, refusing a visit the map does not
+have. A target's layers must lie within the visit's. The sets a treatment names never use ``passes``: the stage binds
+the pass, and a consumer that cannot bind one (:attr:`venngram.ops.Support.passes`) is refused before it runs. A stage
+with a graph target takes no ``visit``.
+
+.. code-block:: yaml
+
+    operands:
+      edit:                                  # x + s * ((((x - m) / s) A) B) + b  (venngram.ops, `low_rank_affine`)
+        basis: raw
+        low_rank_map:                        # down (A) and up (B); bias, mean (m) and scale (s) are optional
+          down: {file: edit.safetensors, key: A, sha256: ..., shape: [2048, 32]}
+          up: {file: edit.safetensors, key: B, sha256: ..., shape: [32, 2048]}
+          bias: {file: edit.safetensors, key: b, sha256: ..., shape: [2048]}
+    stages:
+      - site: state.active
+        visit: {layers: [15], passes: 3}     # layer 15's third run, and no other
+        tokens: last
+        ops: [{op: low_rank_affine, operand: edit}]
+
 **Weights**: a treatment's ``weights`` section lists ops on parameters, in order, applied to the
 tensors before any stage runs and kept in them (a consumer materializes them, reversibly or for export). Each names a
 target set that addresses tensors (no ``point``, ``features`` or ``subspace``): a whole tensor is a ``param`` target,
@@ -124,7 +146,8 @@ value alone (:data:`~venngram.graphs.GRAPH_TRANSFORMS`). A consumer declares wha
 
 **Composition** (:func:`compose`): treatments on one model revision compose stage by stage. Without an order, ops
 from different treatments at one site must commute (the same summing or multiplying op, or disjoint unit sets);
-otherwise the composition must state ``order: listed``. ``weights`` and ``gradients`` ops compose the same way,
+otherwise the composition must state ``order: listed``. Stages bound to different visits of a site stay apart, and one
+bound to a visit overlaps one that applies at every call. ``weights`` and ``gradients`` ops compose the same way,
 section by section (:func:`compose_weights`).
 
 **Versions**: a treatment has no version of its own. It is written in the book it treats, and read at the book's
@@ -136,7 +159,7 @@ import math
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from venngram.address import And, Expr, Guarded, Minus, Or, Ref, references, Term, terms, to_string
 from venngram.address import Path as PathExpr
@@ -150,6 +173,9 @@ from venngram.readouts import READOUTS
 from venngram.resolve import gradient_of
 from venngram.units import _sha256 as _sha256_file
 
+if TYPE_CHECKING:
+    from venngram.maps.execution import ExecutionMap, ExecutionSite  # venngram.maps imports torch
+
 #: The ops a graph target admits, by target kind.
 GRAPH_OPS = {"graph_nodes": ("replace", "add"), "graph_complement": ("replace",)}
 
@@ -157,10 +183,15 @@ GRAPH_OPS = {"graph_nodes": ("replace", "add"), "graph_complement": ("replace",)
 _BARE_SCOPES = ("all", "last", "prompt", "generated")
 
 
+#: The tensors of a ``low_rank_map`` operand, by name; the first two are required.
+LOW_RANK_PARTS = ("down", "up", "bias", "mean", "scale")
+
+
 @dataclass(frozen=True)
 class Operand:
-    """A named tensor an op acts with: inline ``values`` or a sidecar ``{file, key, sha256}``, a shape and a basis; or a
-    weight patch (``{patch: <path>}``, a ``delta`` operand), whose shape is the tensor's."""
+    """A named tensor an op acts with: inline ``values`` or a sidecar ``{file, key, sha256}``, a shape and a basis; a
+    weight patch (``{patch: <path>}``, a ``delta`` operand), whose shape is the tensor's; or a low-rank map
+    (``{low_rank_map: {down, up, bias, mean, scale}}``), several tensors whose shape is its ``down`` factor's."""
 
     name: str
     shape: tuple[int, ...]
@@ -172,9 +203,13 @@ class Operand:
     values: tuple[float, ...] | None = None
     patch: str | None = None
     """The path of a ``weight_patch`` document, for a ``delta`` operand (``sha256`` is then the document's)."""
+    parts: tuple["Operand", ...] = ()
+    """The tensors of a ``low_rank_map`` operand, each named by its part (:data:`LOW_RANK_PARTS`)."""
 
     @property
     def kind(self) -> str:
+        if self.parts:
+            return "low_rank_map"
         if self.patch is not None:
             return "delta"
         return "vector" if len(self.shape) == 1 else ("pair" if self.shape[0] == 2 else "subspace")
@@ -192,7 +227,10 @@ class Operand:
 
     def load(self, base_dir: str | Path = ".") -> tuple[tuple[float, ...], tuple[int, ...]]:
         """The operand's values (row-major) and shape, reading its sidecar relative to ``base_dir`` (a weight patch's
-        dense delta, for a ``delta`` operand)."""
+        dense delta, for a ``delta`` operand). A low-rank map is several tensors: :meth:`load_parts`."""
+        if self.parts:
+            raise AddressError(f"operand `{self.name}` is a low-rank map of {[p.name for p in self.parts]}; read its "
+                               "tensors with `load_parts`.")
         if self.patch is not None:
             return self.weight_patch(base_dir).delta(), self.shape
         if self.values is not None:
@@ -203,7 +241,25 @@ class Operand:
                                f"{list(shape)}.")
         return values, shape
 
+    def load_parts(self, base_dir: str | Path = ".") -> dict[str, tuple[tuple[float, ...], tuple[int, ...]]]:
+        """A low-rank map's tensors by part name, each as :meth:`load` gives one (an optional part it lacks is absent).
+
+        Raises:
+            AddressError: If the operand is not a low-rank map, a sidecar differs from what the treatment names, or its
+                ``scale`` holds a zero.
+        """
+        if not self.parts:
+            raise AddressError(f"operand `{self.name}` is one tensor, not a low-rank map; read it with `load`.")
+        out = {p.name: p.load(base_dir) for p in self.parts}
+        if "scale" in out:
+            _check_scale(out["scale"][0], f"operand `{self.name}`")
+        return out
+
     def to_mapping(self) -> dict[str, Any]:
+        if self.parts:
+            return {**({"basis": self.basis} if self.basis is not None else {}),
+                    **({"space": self.space} if self.space is not None else {}),
+                    "low_rank_map": {p.name: p.to_mapping() for p in self.parts}}
         if self.patch is not None:
             return {"patch": self.patch, **({"sha256": self.sha256} if self.sha256 is not None else {})}
         out: dict[str, Any] = {}
@@ -389,17 +445,49 @@ class Readout:
 
 
 @dataclass(frozen=True)
+class Visit:
+    """One execution pass of explicit weight layers: where a stage of a looped model applies."""
+
+    layers: tuple[int, ...]
+    passes: int
+    """The one-based pass, as an address's ``passes`` counts it."""
+
+    def overlaps(self, other: "Visit | None") -> bool:
+        """Whether some call belongs to both (``None`` is every call)."""
+        return other is None or (self.passes == other.passes and bool(set(self.layers) & set(other.layers)))
+
+    def to_mapping(self) -> dict[str, Any]:
+        return {"layers": list(self.layers), "passes": self.passes}
+
+
+@dataclass(frozen=True)
 class Stage:
-    """Ops applied in order at one site, under one token scope."""
+    """Ops applied in order at one site, under one token scope, at every call of the site or at one ``visit``."""
 
     site: str
     ops: tuple[Op, ...]
     tokens: Tokens = Tokens()
     readout: Readout | None = None
     """What this stage's ``of: grad`` ops act on the gradients of, replacing the treatment's readout."""
+    visit: Visit | None = None
+    """The one execution visit it applies at; ``None`` for every call of the site."""
+
+    def execution_sites(self, execution: "ExecutionMap") -> "tuple[ExecutionSite, ...]":
+        """The calls a visit-bound stage applies at, in forward order, from the model's execution map
+        (``component_map.execution``).
+
+        Raises:
+            AddressError: If the stage has no ``visit``.
+            AddressUnresolvable: If the map has no such point, or one of the layers has no such pass.
+        """
+        if self.visit is None:
+            raise AddressError(f"the stage at `{self.site}` has no `visit`: it applies at every call of its site.")
+        return execution.resolve({"point": self.site, **self.visit.to_mapping()})
 
     def to_mapping(self) -> dict[str, Any]:
         out: dict[str, Any] = {"site": self.site}
+        if self.visit is not None:
+            out["visit"] = self.visit.to_mapping()
         if not (any(o.graph is not None for o in self.ops) and self.tokens == Tokens()):  # anchors place graph nodes
             out["tokens"] = self.tokens.to_doc()
         out["ops"] = [o.to_mapping() for o in self.ops]
@@ -587,6 +675,8 @@ def _operand(name: str, raw: Any, source: str, base_dir: str | Path | None = Non
             raise AddressError(f"{source}: a weight patch operand `{name}` is {{patch: <path>, sha256}}, got {raw!r}.")
         o = Operand(name, (), patch=raw["patch"], sha256=raw.get("sha256"))
         return replace(o, shape=o.weight_patch(base_dir or ".").shape)
+    if isinstance(raw, Mapping) and "low_rank_map" in raw:
+        return _low_rank_map(name, raw, source)
     if not isinstance(raw, Mapping) or not isinstance(raw.get("shape"), list) or not raw["shape"] \
             or not all(isinstance(d, int) and d > 0 for d in raw["shape"]) or len(raw["shape"]) > 2:
         raise AddressError(f"{source}: operand `{name}` gives a `shape` of one or two positive dimensions.")
@@ -602,6 +692,74 @@ def _operand(name: str, raw: Any, source: str, base_dir: str | Path | None = Non
         raise AddressError(f"{source}: operand `{name}` is inline `values` or a sidecar {{file, key, sha256}}.")
     return Operand(name, shape, raw.get("basis"), raw.get("space"), str(raw["file"]), str(raw["key"]),
                    str(raw["sha256"]))
+
+
+def _check_scale(values: Sequence[float], where: str) -> None:
+    if not all(math.isfinite(v) and v != 0 for v in values):
+        raise AddressError(f"{where}: its `scale` divides the activation, so every entry is finite and not zero.")
+
+
+def _low_rank_map(name: str, raw: Mapping[str, Any], source: str) -> Operand:
+    """Read a ``low_rank_map`` operand: its factors, and the bias and normalization it may carry."""
+    where = f"{source}: operand `{name}`"
+    unknown = sorted(set(raw) - {"low_rank_map", "basis", "space"})
+    body = raw["low_rank_map"]
+    if unknown or not isinstance(body, Mapping) or not {"down", "up"} <= set(body) or set(body) - set(LOW_RANK_PARTS):
+        raise AddressError(f"{where}: a low-rank map is {{basis, low_rank_map: {{down, up, bias, mean, scale}}}} with "
+                           f"at least `down` and `up`, got {raw!r}.")
+    parts = []
+    for part in (p for p in LOW_RANK_PARTS if p in body):
+        tensor = body[part]
+        known = {"values", "file", "key", "sha256", "shape"}
+        extra = sorted(set(tensor) - known) if isinstance(tensor, Mapping) else []
+        if extra:
+            raise AddressError(f"{where}: part `{part}` has unknown keys {extra} (the map declares the basis, and a "
+                               "part is inline `values` or a sidecar {file, key, sha256}, with its `shape`).")
+        parts.append(replace(_operand(f"{name}.{part}", tensor, source), name=part))
+    shapes = {p.name: p.shape for p in parts}
+    down = shapes["down"]
+    if len(down) != 2 or shapes["up"] != (down[1], down[0]) or any(
+            shapes[p] != (down[0],) for p in ("bias", "mean", "scale") if p in shapes):
+        raise AddressError(f"{where}: a low-rank map's shapes are `down` [d, r], `up` [r, d] and, where given, `bias`, "
+                           f"`mean` and `scale` [d], got {({k: list(v) for k, v in shapes.items()})}.")
+    for p in parts:
+        if p.name == "scale" and p.values is not None:
+            _check_scale(p.values, where)
+    return Operand(name, down, raw.get("basis"), raw.get("space"), parts=tuple(parts))
+
+
+def _visit(raw: Any, where: str) -> Visit:
+    layers = raw.get("layers") if isinstance(raw, Mapping) and set(raw) == {"layers", "passes"} else None
+    if not isinstance(layers, list) or not layers or not all(type(i) is int and i >= 0 for i in layers) \
+            or len(set(layers)) != len(layers) or type(raw["passes"]) is not int or raw["passes"] < 1:
+        raise AddressError(f"{where}: `visit` is {{layers: [<weight layer>, ...], passes: <one-based pass>}} with "
+                           f"explicit layers, got {raw!r}.")
+    return Visit(tuple(layers), raw["passes"])
+
+
+def _check_visit(visit: Visit, ops: Sequence[Op], book: AddressBook, where: str) -> None:
+    """Refuse an op of a visit-bound stage whose target has members the visit does not reach, or cannot be bound."""
+    for j, op in enumerate(ops):
+        at = f"{where} op {j} (`{op.op}`)"
+        if op.graph is not None:
+            raise AddressError(f"{at}: a graph target takes no `visit`: its nodes name no execution pass.")
+        if op.target is None:
+            continue
+        term = book.sets()[op.target]
+        if not isinstance(term, Term):
+            layers = {layer for layer, _ in op.unit_members(book, at)}
+        else:
+            named = [term.layers] if term.layers is not None else []
+            if any(s.indices is None for s in named):
+                raise AddressError(f"{at}: target set `{op.target}` names layers that depend on the model's depth; a "
+                                   "stage with a `visit` needs them explicitly.")
+            layers = {i for s in named for i in s.indices or ()}
+            if term.units is not None and term.units.per_layer is not None:
+                layers |= {k for k, _ in term.units.per_layer}
+        outside = sorted(layers - set(visit.layers))
+        if outside:
+            raise AddressError(f"{at}: target set `{op.target}` has members at layers {outside}, which the stage's "
+                               f"`visit` (layers {list(visit.layers)}) does not reach.")
 
 
 def _tokens(raw: Any, where: str) -> Tokens:
@@ -754,11 +912,12 @@ def _op(raw: Any, where: str, book: AddressBook, operands: Mapping[str, Operand]
         o = operands[operand]
         if o.kind == "delta" and not weights:  # a weight patch applies to a value, never to a gradient
             raise AddressError(f"{where}: operand `{operand}` is a weight patch, which only a `weights` op applies.")
-        fits = (o.kind == "delta" and "delta" in kinds) if o.kind == "delta" else \
+        fits = o.kind in kinds if o.kind in ("delta", "low_rank_map") else \
             (o.kind == "vector" and "vector" in kinds) or (len(o.shape) == 2 and (
                 ("pair" in kinds and o.shape[0] == 2) or "subspace" in kinds))
         if not fits:
-            raise AddressError(f"{where}: operand `{operand}` of shape {list(o.shape)} is not a "
+            what = " (a low-rank map)" if o.kind == "low_rank_map" else ""
+            raise AddressError(f"{where}: operand `{operand}`{what} of shape {list(o.shape)} is not a "
                                f"{' or '.join(kinds) or 'valid'} operand for this op.")
         if "basis" in spec.requires and not o.basis:
             raise AddressError(f"{where}: operand `{operand}` must declare its `basis`: two bases are not "
@@ -905,8 +1064,8 @@ def _leaf_terms(sets: Mapping[str, Expr], name: str) -> list[Term]:
 
 def _check_treatment_passes(sets: Mapping[str, Expr], name: str, where: str) -> None:
     if any(_uses_passes(expr) for expr in _reachable_sets(sets, name)):
-        raise AddressError(f"{where}: set `{name}` uses `passes`. Treatment consumers do not bind execution passes. "
-                           "Resolve the site with its execution map outside the treatment.")
+        raise AddressError(f"{where}: set `{name}` uses `passes`. A treatment binds a pass on its stage (`visit: "
+                           "{layers, passes}`), never in the sets it names.")
 
 
 def _names_units(sets: Mapping[str, Expr], name: str | None) -> bool:
@@ -938,18 +1097,22 @@ def _stage(raw: Any, i: int, book: AddressBook, operands: Mapping[str, Operand],
     where = f"{source}: stage {i}"
     if not isinstance(raw, Mapping) or not isinstance(raw.get("site"), str) or not isinstance(raw.get("ops"), list) \
             or not raw["ops"]:
-        raise AddressError(f"{where}: a stage is {{site, tokens, ops: [...]}} with at least one op.")
-    unknown = set(raw) - {"site", "tokens", "ops", "readout"}
+        raise AddressError(f"{where}: a stage is {{site, visit, tokens, ops: [...]}} with at least one op.")
+    unknown = set(raw) - {"site", "visit", "tokens", "ops", "readout"}
     if unknown:
         raise AddressError(f"{where}: unknown keys {sorted(unknown)}.")
     ops = tuple(_op(o, f"{where} op {j}", book, operands) for j, o in enumerate(raw["ops"]))
     if "tokens" in raw and any(o.graph is not None for o in ops):
         raise AddressError(f"{where}: a stage with a graph target gives no `tokens`: the graph's anchors place its "
                            "nodes, and a token scope could drop some silently.")
+    visit = None
+    if "visit" in raw:
+        visit = _visit(raw["visit"], where)
+        _check_visit(visit, ops, book, where)
     readout = None
     if raw.get("readout") is not None:
         readout = _readout(raw["readout"], f"{where} readout", book, operands)
-    return Stage(raw["site"], ops, _tokens(raw.get("tokens"), where), readout)
+    return Stage(raw["site"], ops, _tokens(raw.get("tokens"), where), readout, visit)
 
 
 def _readout(raw: Any, where: str, book: AddressBook, operands: Mapping[str, Operand]) -> Readout:
@@ -1174,11 +1337,17 @@ class BoundOp:
 
 @dataclass(frozen=True)
 class ComposedStage:
-    """A composition's ops at one site and token scope, in order."""
+    """A composition's ops at one site, token scope and visit (``None`` for every call), in order."""
 
     site: str
     tokens: Tokens
     ops: tuple[BoundOp, ...]
+    visit: Visit | None = None
+
+    def meets(self, stage: Stage) -> bool:
+        """Whether ``stage`` acts at this site and token scope on a call this one acts on."""
+        return (self.site, self.tokens) == (stage.site, stage.tokens) and (
+            self.visit is None or self.visit.overlaps(stage.visit))
 
     def unit_doses(self, op: str) -> dict[tuple[int, int], float]:
         """Every unit dose of ``op`` (a summing or multiplying op) in this stage, combined per unit by its law."""
@@ -1210,9 +1379,10 @@ def _commute(a: BoundOp, b: BoundOp) -> bool:
 def compose(treatments: Sequence[Treatment], *, ordered: bool = False) -> list[ComposedStage]:
     """The stages several treatments on one model revision amount to.
 
-    Stages at the same site and token scope are joined, in treatment order. Without ``ordered``, ops from different
-    treatments at one site must commute: the same summing or multiplying op (doses then combine per unit, see
-    :meth:`ComposedStage.unit_doses`), or ops on disjoint unit sets.
+    Stages at the same site, token scope and visit are joined, in treatment order. Without ``ordered``, ops from
+    different treatments at one site must commute: the same summing or multiplying op (doses then combine per unit, see
+    :meth:`ComposedStage.unit_doses`), or ops on disjoint unit sets. Stages bound to different visits share no call, so
+    their ops need no order; a stage without a visit shares calls with every visit of its site.
 
     Raises:
         AddressError: If the treatments pin different models or revisions, or two ops at one site do not commute and
@@ -1229,22 +1399,23 @@ def compose(treatments: Sequence[Treatment], *, ordered: bool = False) -> list[C
     for r in treatments:
         for s in r.stages:
             bound = tuple(BoundOp(o, r) for o in s.ops)
-            match = next((i for i, c in enumerate(out) if (c.site, c.tokens) == (s.site, s.tokens)), None)
             if ordered:
-                if out and (out[-1].site, out[-1].tokens) == (s.site, s.tokens):
-                    out[-1] = ComposedStage(s.site, s.tokens, out[-1].ops + bound)
+                if out and (out[-1].site, out[-1].tokens, out[-1].visit) == (s.site, s.tokens, s.visit):
+                    out[-1] = replace(out[-1], ops=out[-1].ops + bound)
                 else:
-                    out.append(ComposedStage(s.site, s.tokens, bound))
+                    out.append(ComposedStage(s.site, s.tokens, bound, s.visit))
                 continue
-            if match is None:
-                out.append(ComposedStage(s.site, s.tokens, bound))
-                continue
+            met = [i for i, c in enumerate(out) if c.meets(s)]
             for b in bound:
-                clash = next((a for a in out[match].ops if a.treatment is not r and not _commute(a, b)), None)
+                clash = next((a for i in met for a in out[i].ops if a.treatment is not r and not _commute(a, b)), None)
                 if clash is not None:
                     raise AddressError(f"{r.source}: `{b.op.op}` at {s.site} does not commute with `{clash.op.op}` "
                                        f"from {clash.treatment.source}; compose with an order.")
-            out[match] = ComposedStage(s.site, s.tokens, out[match].ops + bound)
+            # only the last stage it meets is joined: joining an earlier one would pass over a stage that ran first
+            if met and out[met[-1]].visit == s.visit:
+                out[met[-1]] = replace(out[met[-1]], ops=out[met[-1]].ops + bound)
+            else:
+                out.append(ComposedStage(s.site, s.tokens, bound, s.visit))
     return out
 
 
@@ -1304,10 +1475,12 @@ __all__ = [
     "Readout",
     "ReadoutTerm",
     "GRAPH_OPS",
+    "LOW_RANK_PARTS",
     "SAMPLING_KEYS",
     "Stage",
     "Tokens",
     "Transform",
     "Treatment",
     "Value",
+    "Visit",
 ]

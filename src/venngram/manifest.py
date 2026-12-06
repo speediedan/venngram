@@ -20,9 +20,9 @@ A directory of venngram documents (a Hub repository, a bucket prefix, a local fo
     venngram_schema_version: 1
     requires: {venngram: ">=0.1"}
     documents:
-      - {kind: address_book, path: books/chess.yaml, schema_version: 13, sha256: ..., needs: [books/units.safetensors]}
+      - {kind: address_book, path: books/chess.yaml, schema_version: 14, sha256: ..., needs: [books/units.safetensors]}
       - {kind: units, path: books/units.safetensors, sha256: ...}
-      - {kind: address_book, path: books/steer.yaml, schema_version: 13, sha256: ...,
+      - {kind: address_book, path: books/steer.yaml, schema_version: 14, sha256: ...,
          needs: [books/chess.yaml, books/units.safetensors, patches/edit.yaml, patches/edit.safetensors]}
       - {kind: weight_patch, path: patches/edit.yaml, schema_version: 1, sha256: ..., needs: [patches/edit.safetensors]}
       - {kind: weight_delta, path: patches/edit.safetensors, sha256: ...}
@@ -65,12 +65,14 @@ MANIFEST_SCHEMA_VERSION = 1
 #: (:mod:`venngram.maps.rules`); ``support_record`` is what a consumer honours, or a format adapter offers
 #: (:class:`venngram.support.SupportRecord`); ``op_specs`` declares a consumer's treatment ops
 #: (:func:`venngram.ops.read_op_specs`); ``weight_patch`` is a treatment's weight patch (:mod:`venngram.patches`), and
-#: ``weight_delta`` its sidecar, read through the patch; ``graph_subset`` is a graph subset a book names
+#: ``weight_delta`` its sidecar, read through the patch; ``operands`` is a treatment's operand sidecar
+#: (:mod:`venngram.operands`), read through the book; ``graph_subset`` is a graph subset a book names
 #: (:mod:`venngram.graphs`), and ``graph_table`` its table sidecar, read through the graph; ``unit_table`` is a
 #: unit table a book names (:mod:`venngram.tables`), and ``unit_table_rows`` its row sidecar, read through the table
 #: (or through the book, for a table written inline).
 KINDS = ("address_book", "component_map", "rules", "verification_record", "units", "index", "support_record",
-         "op_specs", "weight_patch", "weight_delta", "graph_subset", "graph_table", "unit_table", "unit_table_rows")
+         "op_specs", "weight_patch", "weight_delta", "operands", "graph_subset", "graph_table", "unit_table",
+         "unit_table_rows")
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _CLAUSE = re.compile(r"^\s*(>=|<=|==|!=|>|<)\s*([0-9][0-9A-Za-z.]*)\s*$")
@@ -335,12 +337,19 @@ def _graph_needs(doc: Any, base: Path) -> list[tuple[str, Path]]:
 
 
 def _operand_needs(doc: Any, base: Path) -> list[tuple[str, Path]]:
-    """The weight patches a treatment's operands name, with their sidecars."""
+    """The files a treatment's operands name: operand sidecars (a low-rank map's parts included), and weight patches
+    with their sidecars."""
     out: list[tuple[str, Path]] = []
     for operand in ((doc.get("operands") or {}).values() if isinstance(doc, Mapping) else ()):
-        if isinstance(operand, Mapping) and isinstance(operand.get("patch"), str):
+        if not isinstance(operand, Mapping):
+            continue
+        if isinstance(operand.get("patch"), str):
             path = base / operand["patch"]
             out += [("weight_patch", path), *_patch_needs(_read_yaml(path), path.parent)]
+        parts = operand.get("low_rank_map")
+        tensors = (operand, *(parts.values() if isinstance(parts, Mapping) else ()))
+        out += [("operands", base / t["file"]) for t in tensors
+                if isinstance(t, Mapping) and isinstance(t.get("file"), str)]
     return out
 
 
@@ -365,8 +374,8 @@ def build_manifest(root: str | Path, documents: Iterable[tuple[str, str]], *, re
     """A manifest for ``documents`` (``(kind, path)`` pairs, paths relative to ``root``).
 
     Each document is hashed, its schema version read, and the files it needs (an address book's sidecars, relative
-    imports, graphs, unit tables and its treatments' weight patches) found and listed too, each as an entry of its
-    own kind.
+    imports, graphs, unit tables and its treatments' operand sidecars and weight patches) found and listed too, each as
+    an entry of its own kind.
 
     Raises:
         StoreError: If a document or a file it needs is missing or outside ``root``.

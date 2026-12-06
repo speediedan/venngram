@@ -19,7 +19,7 @@ from venngram.errors import OlderAddressSchemaError, OlderSchemaError
 from venngram.migrate import migrate
 from venngram.physical import PhysicalStructure
 
-COMMON = {"schema_version": 13, "name": "common", "sets": {"top": {"role": "adapter", "layers": "-2:"},
+COMMON = {"schema_version": 14, "name": "common", "sets": {"top": {"role": "adapter", "layers": "-2:"},
                                                           "rest": {"role": "adapter", "exclude": "@top"}}}
 
 
@@ -38,7 +38,7 @@ def test_a_book_loads_and_its_sets_select(model, tmp_path):
 
 def test_imports_are_namespaced_and_keep_their_own_references(model, tmp_path):
     write(tmp_path / "common.yaml", COMMON)
-    outer = {"schema_version": 13, "name": "outer", "imports": {"base": "common.yaml"},
+    outer = {"schema_version": 14, "name": "outer", "imports": {"base": "common.yaml"},
              "sets": {"top": {"role": "adapter", "layers": 0}, "theirs": "@base.rest"}}
     book = AddressBook.from_file(write(tmp_path / "outer.yaml", outer))
     assert set(book.sets()) == {"top", "theirs", "base.top", "base.rest"}
@@ -54,18 +54,18 @@ def test_imports_are_namespaced_and_keep_their_own_references(model, tmp_path):
     ({"schema_version": SCHEMA_VERSION + 1, "sets": {"a": "role:adapter"}}, "newer venngram"),
     ({"schema_version": 0, "sets": {"a": "role:adapter"}}, "older than"),
     ({"schema_version": True, "sets": {"a": "role:adapter"}}, "is an integer"),
-    ({"schema_version": 13, "sets": {}}, "non-empty mapping"),
-    ({"schema_version": 13, "sets": {"a b": "role:adapter"}}, "not a valid set name"),
-    ({"schema_version": 13, "sets": {"a": "@b"}}, "no set or import defines"),
-    ({"schema_version": 13, "sets": {"a": "@b", "b": "@a"}}, "cycle"),
-    ({"schema_version": 13, "sets": {"a": "role:nope"}}, "set `a`"),
-    ({"schema_version": 13, "portability": "checkpoint", "sets": {"a": "role:adapter"}}, "pins"),
-    ({"schema_version": 13, "portability": "anywhere", "sets": {"a": "role:adapter"}}, "portability"),
-    ({"schema_version": 13, "requires": {"structure": "magic"}, "sets": {"a": "role:adapter"}}, "requires.structure"),
-    ({"schema_version": 13, "requires": {"naming_scheme": ""}, "sets": {"a": "role:adapter"}},
+    ({"schema_version": 14, "sets": {}}, "non-empty mapping"),
+    ({"schema_version": 14, "sets": {"a b": "role:adapter"}}, "not a valid set name"),
+    ({"schema_version": 14, "sets": {"a": "@b"}}, "no set or import defines"),
+    ({"schema_version": 14, "sets": {"a": "@b", "b": "@a"}}, "cycle"),
+    ({"schema_version": 14, "sets": {"a": "role:nope"}}, "set `a`"),
+    ({"schema_version": 14, "portability": "checkpoint", "sets": {"a": "role:adapter"}}, "pins"),
+    ({"schema_version": 14, "portability": "anywhere", "sets": {"a": "role:adapter"}}, "portability"),
+    ({"schema_version": 14, "requires": {"structure": "magic"}, "sets": {"a": "role:adapter"}}, "requires.structure"),
+    ({"schema_version": 14, "requires": {"naming_scheme": ""}, "sets": {"a": "role:adapter"}},
      "requires.naming_scheme"),
-    ({"schema_version": 13, "requires": {"naming_scheme": 3}, "sets": {"a": "role:adapter"}}, "requires.naming_scheme"),
-    ({"schema_version": 13, "imports": {"x": "hub://org/repo"}, "sets": {"a": "role:adapter"}}, "no registered"),
+    ({"schema_version": 14, "requires": {"naming_scheme": 3}, "sets": {"a": "role:adapter"}}, "requires.naming_scheme"),
+    ({"schema_version": 14, "imports": {"x": "hub://org/repo"}, "sets": {"a": "role:adapter"}}, "no registered"),
 ])
 def test_malformed_books_are_refused(doc, match):
     with pytest.raises(AddressError, match=match):
@@ -73,20 +73,20 @@ def test_malformed_books_are_refused(doc, match):
 
 
 def test_import_cycles_are_refused(tmp_path):
-    write(tmp_path / "a.yaml", {"schema_version": 13, "imports": {"b": "b.yaml"}, "sets": {"x": "role:adapter"}})
-    write(tmp_path / "b.yaml", {"schema_version": 13, "imports": {"a": "a.yaml"}, "sets": {"y": "role:adapter"}})
+    write(tmp_path / "a.yaml", {"schema_version": 14, "imports": {"b": "b.yaml"}, "sets": {"x": "role:adapter"}})
+    write(tmp_path / "b.yaml", {"schema_version": 14, "imports": {"a": "a.yaml"}, "sets": {"y": "role:adapter"}})
     with pytest.raises(AddressError, match="cycle"):
         AddressBook.from_file(tmp_path / "a.yaml")
 
 
 def test_inline_books_default_the_version_and_keep_unknown_keys_as_descriptive():
     book = AddressBook.from_mapping({"sets": {"a": "role:adapter"}, "charts": {"a": {"kind": "circle"}}}, inline=True)
-    assert book.schema_version == SCHEMA_VERSION == 13 and book.extra == {"charts": {"a": {"kind": "circle"}}}
+    assert book.schema_version == SCHEMA_VERSION == 14 and book.extra == {"charts": {"a": {"kind": "circle"}}}
 
 
 def test_checkpoint_books_apply_only_to_their_pinned_model():
     book = AddressBook.from_mapping({
-        "schema_version": 13, "portability": "checkpoint", "sets": {"n": "point:mlp.out.hook_in & units:[3]"},
+        "schema_version": 14, "portability": "checkpoint", "sets": {"n": "point:mlp.out.hook_in & units:[3]"},
         "applies_to": {"architectures": ["Qwen3ForCausalLM"], "models": [{"id": "org/m", "revision": "abc"}]}})
     book.check_applies(architecture="Qwen3ForCausalLM", model_id="org/m", revision="abc", basis="unprocessed")
     with pytest.raises(AddressError, match="applies only to org/m@abc"):
@@ -102,7 +102,7 @@ def test_uri_resolvers(monkeypatch):
     register_uri_resolver("mem", lambda uri: COMMON)
     with pytest.raises(AddressError, match="already has a resolver"):
         register_uri_resolver("mem", lambda uri: COMMON)
-    book = AddressBook.from_mapping({"schema_version": 13, "imports": {"c": "mem://common"}, "sets": {"a": "@c.top"}})
+    book = AddressBook.from_mapping({"schema_version": 14, "imports": {"c": "mem://common"}, "sets": {"a": "@c.top"}})
     assert "c.rest" in book.sets()
 
 
@@ -114,9 +114,9 @@ def test_locks_detect_drift():
 
 
 def test_a_book_written_in_one_vocabulary_is_refused_through_a_view_with_another(tmp_path):
-    write(tmp_path / "tl.yaml", {"schema_version": 13, "requires": {"naming_scheme": "tl"},
+    write(tmp_path / "tl.yaml", {"schema_version": 14, "requires": {"naming_scheme": "tl"},
                                  "sets": {"q": {"name": r"blocks\.\d+\.attn\.W_Q"}}})
-    outer = write(tmp_path / "outer.yaml", {"schema_version": 13, "imports": {"tl": "tl.yaml"},
+    outer = write(tmp_path / "outer.yaml", {"schema_version": 14, "imports": {"tl": "tl.yaml"},
                                             "sets": {"top": {"role": "adapter", "layers": "-2:"}}})
     book = AddressBook.from_file(outer)
     book.check_requires(naming_scheme="tl")
@@ -126,7 +126,7 @@ def test_a_book_written_in_one_vocabulary_is_refused_through_a_view_with_another
                                            "not `physical`"):
         book.check_requires(naming_scheme="physical")
     # a book of vocabulary-neutral sets declares none and applies through any view
-    AddressBook.from_mapping({"schema_version": 13, "sets": {"a": "role:adapter"}}).check_requires(naming_scheme="tl")
+    AddressBook.from_mapping({"schema_version": 14, "sets": {"a": "role:adapter"}}).check_requires(naming_scheme="tl")
 
 
 @pytest.mark.parametrize("sets", [
@@ -138,14 +138,14 @@ def test_a_book_written_in_one_vocabulary_is_refused_through_a_view_with_another
 ])
 def test_a_book_reads_only_the_current_schema_whatever_its_features(sets):
     assert AddressBook.from_mapping({"name": "b", "sets": sets}, inline=True).schema_version == SCHEMA_VERSION
-    assert AddressBook.from_mapping({"name": "b", "schema_version": 13, "sets": sets}).schema_version == 13
+    assert AddressBook.from_mapping({"name": "b", "schema_version": 14, "sets": sets}).schema_version == 14
     for version in (1, 12):
         with pytest.raises(OlderAddressSchemaError, match=rf"b.yaml: this address book is schema {version}, older "
-                           r"than the one address book schema this venngram reads \(13\); bring it current with "
+                           r"than the one address book schema this venngram reads \(14\); bring it current with "
                            r"`python -m venngram.migrate b.yaml --write`") as caught:
             AddressBook.from_mapping({"name": "b", "schema_version": version, "sets": sets}, source="b.yaml")
         assert isinstance(caught.value, AddressError) and isinstance(caught.value, OlderSchemaError)
-        assert (caught.value.kind, caught.value.version, caught.value.current) == ("address_book", version, 13)
+        assert (caught.value.kind, caught.value.version, caught.value.current) == ("address_book", version, 14)
         migrated, steps = migrate({"name": "b", "schema_version": version, "sets": sets})
-        assert steps == [f"address book {version} -> 13: version only"]
-        assert AddressBook.from_mapping(migrated).schema_version == 13
+        assert steps == [f"address book {version} -> 14: version only"]
+        assert AddressBook.from_mapping(migrated).schema_version == 14

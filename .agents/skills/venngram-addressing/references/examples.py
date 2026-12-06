@@ -50,7 +50,7 @@ def space(model: nn.Module | None = None) -> ParamSpace:
 def examples() -> dict[str, object]:
     """Each example the skill shows, mapped to its result."""
     s = space()
-    book = AddressBook.from_mapping({"schema_version": 13, "name": "example-sets", "portability": "family",
+    book = AddressBook.from_mapping({"schema_version": 14, "name": "example-sets", "portability": "family",
                                      "sets": {"top": {"role": "adapter", "layers": "-2:"},
                                               "rest": {"role": "adapter", "exclude": "@top"}}},
                                     source="examples", inline=False)

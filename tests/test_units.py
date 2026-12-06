@@ -106,7 +106,7 @@ def test_a_book_resolves_sidecars_beside_it_and_keeps_the_reference(tmp_path):
     assert value[15] == {"file": "sets/chess.safetensors", "key": "L15", "sha256": value[15]["sha256"]}
     book_path = tmp_path / "chess.yaml"
     book_path.write_text(yaml.safe_dump({
-        "schema_version": 13, "name": "chess", "portability": "checkpoint",
+        "schema_version": 14, "name": "chess", "portability": "checkpoint",
         "applies_to": {"models": [{"id": "Qwen/Qwen3.5-4B", "revision": "abc123"}]},
         "sets": {"chess": {"point": "mlp.out.hook_in", "units": value}}}))
     chess = AddressBook.from_file(book_path).sets()["chess"]

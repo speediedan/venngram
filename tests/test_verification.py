@@ -275,7 +275,7 @@ def test_builder_can_measure_head_sizes_from_projection_widths_and_head_counts()
 def test_head_qualifier_round_trips_through_a_book(selection):
     expr = parse({"component": "attn.o", "units": {"heads": selection}, "of": "grad"})
     assert parse(to_string(expr)) == parse(to_mapping(expr)) == expr
-    doc = {"schema_version": 13, "sets": {"heads": to_mapping(expr)}}
+    doc = {"schema_version": 14, "sets": {"heads": to_mapping(expr)}}
     assert AddressBook.from_mapping(doc).sets() == {"heads": expr}
 
 

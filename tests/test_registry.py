@@ -117,7 +117,7 @@ def test_a_rebuild_is_a_new_generation_and_leaves_no_stale_row(tmp_path):
 
 
 def test_checkpoint_documents_are_partitioned_by_model(tmp_path):
-    book = {"schema_version": 13, "name": "b", "portability": "checkpoint",
+    book = {"schema_version": 14, "name": "b", "portability": "checkpoint",
             "applies_to": {"models": [{"id": "Qwen/Qwen3.5-4B", "revision": "abc"}]},
             "sets": {"s": {"component": "mlp.out", "layers": [3]}}}
     location = build(tmp_path, [directory(tmp_path / "s", {}, books={"b.yaml": book})])

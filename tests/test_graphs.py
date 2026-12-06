@@ -245,7 +245,7 @@ def transfer_op(**value):
             "value": value or {"from": {"graph": "reasoning", "column": "activation"}}}
 
 
-def book_with(tmp_path, stages, *, sets=None, graph=None, version=13, model=MODEL):
+def book_with(tmp_path, stages, *, sets=None, graph=None, version=14, model=MODEL):
     return {"schema_version": version, "name": "transfer", "sets": sets or {},
             "graphs": {"reasoning": write_graph(tmp_path, graph)},
             "treatments": {"transfer": {"model": dict(model), "stages": stages}}}
@@ -257,7 +257,7 @@ def test_a_book_names_graphs_and_its_treatments_apply_them(tmp_path):
         "value": {"from": {"graph": "reasoning", "column": "activation", "baseline": "baseline"},
                   "transform": [{"scale": {"factor": 0.5}}]}}]}])
     book = AddressBook.from_mapping(doc, base_dir=tmp_path)
-    assert book.schema_version == 13 and book.graphs["reasoning"].name == "reasoning" and not book.own_sets
+    assert book.schema_version == 14 and book.graphs["reasoning"].name == "reasoning" and not book.own_sets
     treatment = book.treatments["transfer"]
     first, second = treatment.stages[0].ops
     assert first.target_kind(book) == "graph_nodes" and first.target_of(book) == "value"
@@ -342,12 +342,12 @@ def test_graphs_cite_a_hash(tmp_path):
         AddressBook.from_mapping(doc, base_dir=tmp_path)
     inline = book_with(tmp_path, [{"site": SITE, "ops": [transfer_op()]}])
     inline.pop("schema_version")
-    assert AddressBook.from_mapping(inline, base_dir=tmp_path, inline=True).schema_version == 13
+    assert AddressBook.from_mapping(inline, base_dir=tmp_path, inline=True).schema_version == 14
 
 
 def circuits_record(**subsets):
     sections = {"circuits": {"graphs": ["attribution"], **({"subsets": subsets} if subsets is not None else {})}}
-    return SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "tracer",
+    return SupportRecord.from_mapping({"schema_version": 10, "kind": "support_record", "name": "tracer",
                                        "sections": sections})
 
 
@@ -369,12 +369,12 @@ def test_graph_treatments_are_checked_against_circuits_subsets(tmp_path):
     assert any("`block_sparse` featurizer, which is not placed" in r for r in refusals)
     assert any("vector values, which are not applied" in r for r in refusals)
     assert any("restriction (`outside`) is not applied" in r for r in refusals)
-    reads_only = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "reader",
+    reads_only = SupportRecord.from_mapping({"schema_version": 10, "kind": "support_record", "name": "reader",
                                              "sections": {"circuits": {"graphs": ["attribution"]}}})
     assert reads_only.check_treatment(treatment) == [
         "treatment `transfer`: its graph targets need `circuits.subsets`, which this consumer does not declare "
         "(reading graphs is not applying them)"]
-    steering_only = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "steerer",
+    steering_only = SupportRecord.from_mapping({"schema_version": 10, "kind": "support_record", "name": "steerer",
                                                 "sections": {"treatments": {"ops": ["replace"]}}})
     assert steering_only.check_treatment(treatment) == [
         "treatment `transfer`: `steerer` declares no `circuits` section, so it offers no circuits contract"]
@@ -387,7 +387,7 @@ def test_subsets_round_trip():
         circuits_record(complement="yes")
     record = circuits_record(ops=["replace"], anchors=["all"], complement=True)
     written = record.to_mapping()
-    assert written["schema_version"] == 9
+    assert written["schema_version"] == 10
     assert SupportRecord.from_mapping(written).to_mapping() == written
 
 
@@ -398,7 +398,7 @@ def test_a_published_book_lists_its_graph_and_table_and_passes_conformance(tmp_p
     graph.write(src / "reasoning.yaml", threshold=0)
     ref = {"file": "reasoning.yaml", "sha256": _sha256(src / "reasoning.yaml")}
     (src / "book.yaml").write_text(yaml.safe_dump({
-        "schema_version": 13, "name": "transfer", "sets": {}, "graphs": {"reasoning": ref},
+        "schema_version": 14, "name": "transfer", "sets": {}, "graphs": {"reasoning": ref},
         "treatments": {"transfer": {"model": dict(MODEL), "stages": [{"site": SITE, "ops": [transfer_op()]}]}}}))
     manifest = build_manifest(src, [("address_book", "book.yaml")])
     assert [(e.kind, e.path) for e in manifest.documents] == [

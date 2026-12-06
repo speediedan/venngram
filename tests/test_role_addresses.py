@@ -80,7 +80,7 @@ def test_two_addresses_giving_one_tensor_two_roles_are_refused_unless_a_name_set
 
 
 def test_an_address_may_reference_a_books_sets():
-    book = AddressBook.from_mapping({"schema_version": 13, "name": "b", "sets": {
+    book = AddressBook.from_mapping({"schema_version": 14, "name": "b", "sets": {
         "attn_adapters": {"component": "attn.*", "leaf": "lora_*"}}})
     view = venngram.view(lora_model(), [from_document(MAP)], roles={"adapter:lora": "@attn_adapters"}, sets=book)
     assert len([r for r in view.roles().values() if r == "adapter:lora"]) == 6

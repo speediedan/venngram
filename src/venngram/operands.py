@@ -14,9 +14,10 @@ Operands
 ^^^^^^^^
 
 A treatment op's **operand** is a named tensor (a direction, a pair of directions, the basis of a subspace) declared
-in the treatment with its ``shape`` and the ``basis`` it is written in. A small operand may be inline (``values``); a
-large one is a safetensors **operand sidecar**, referenced like a unit sidecar by ``{file, key, sha256}``, holding
-``F32`` tensors. It is read and written with the standard library (no ``torch``, no pickle).
+in the treatment with its ``shape`` and the ``basis`` it is written in, or several tensors that act together (a
+``low_rank_map``: the factors of an input-dependent edit, :mod:`venngram.ops`). A small tensor may be inline
+(``values``); a large one is a safetensors **operand sidecar**, referenced like a unit sidecar by ``{file, key,
+sha256}``, holding ``F32`` tensors. It is read and written with the standard library (no ``torch``, no pickle).
 
 .. warning:: This is an experimental API and may change in a future release.
 """

@@ -10,7 +10,7 @@ A **support record** (`venngram.support`) is a consumer's declaration of what it
 document that asks for something else is refused by name, before anything runs and without the consumer installed.
 
 ```yaml
-schema_version: 9
+schema_version: 10
 kind: support_record
 name: finetuning-scheduler
 sections:
@@ -54,6 +54,8 @@ sections:
 - `readouts`: the reductions it computes a readout with;
 - `routes`: the path waypoint kinds its route resolver places (`address`, `graph_nodes`, `anchor`), for the `stop`
   and `route` ops on a `path` target;
+- `passes: true`: it applies a stage at the one execution pass the stage's `visit` names. A treatment with such a
+  stage is refused by a consumer that does not;
 - value sources and transforms: the ways it reads a value.
 
 **A `circuits` section declares:**

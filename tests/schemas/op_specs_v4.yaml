@@ -1,0 +1,13 @@
+# Golden fixture: an op specs document at schema 4, as published. Never edit it;
+# add a fixture for a new schema instead.
+schema_version: 4
+kind: op_specs
+name: golden-low-rank-ops
+ops:
+- name: golden_low_rank
+  operand: [low_rank_map]
+  requires: [basis]
+  targets: [activation]
+  value: none
+  composition: ordered
+  of: [value]
