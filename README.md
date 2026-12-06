@@ -131,9 +131,12 @@ what it honours in a support record, so a document asking for more is refused by
 
 ## Agent skills
 
-Two agent skills, in the open skill format, live in `.agents/skills/` (mirrored in `.claude/skills/`):
-`venngram-addressing`, for composing, resolving and debugging addresses and writing address books (its examples run
-in the test suite), and `venngram-component-map`, for finding, drafting and verifying an architecture's component map.
+Agent skills, in the open skill format, live in `.agents/skills/` (mirrored in `.claude/skills/`):
+
+- `venngram-addressing`: composing, resolving and debugging addresses and writing address books (its examples run in
+  the test suite);
+- `venngram-component-map`: finding, drafting and verifying an architecture's component map;
+- `venngram-release`: for maintainers, releasing venngram with [RELEASING.md](https://github.com/speediedan/venngram/blob/main/RELEASING.md).
 
 ## Citing venngram
 
