@@ -1,0 +1,26 @@
+# Golden fixture: an address book at schema 14, as published. Never edit it;
+# add a fixture for a new schema instead.
+schema_version: 14
+name: golden-visits
+portability: checkpoint
+applies_to:
+  models:
+  - {id: example/looped, revision: abc123}
+sets:
+  loop: {point: state.active, layers: [15]}
+treatments:
+  run-on:
+    model: {id: example/looped, revision: abc123}
+    operands:
+      edit:
+        basis: raw
+        low_rank_map:
+          down: {values: [1.0, 0.0, 2.0], shape: [3, 1]}
+          up: {values: [0.5, -1.0, 0.0], shape: [1, 3]}
+          bias: {values: [0.0, 0.25, 0.0], shape: [3]}
+    stages:
+    - site: state.active
+      visit: {layers: [15], passes: 3}
+      tokens: last
+      ops:
+      - {op: low_rank_affine, operand: edit}

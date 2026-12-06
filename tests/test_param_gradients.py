@@ -108,7 +108,7 @@ def test_a_consumer_declares_the_ops_it_applies_to_parameter_gradients():
     grads = Support(ops=frozenset({"scale"}), targets=frozenset({"param_units"}), gradient_ops=frozenset({"scale"}))
     assert check_support(treatment, grads) == []
     doc = SupportRecord(sections={"treatments": grads}).to_mapping()
-    assert doc["schema_version"] == 9 and doc["sections"]["treatments"]["gradient_ops"] == ["scale"]
+    assert doc["schema_version"] == 10 and doc["sections"]["treatments"]["gradient_ops"] == ["scale"]
     assert SupportRecord.from_mapping(doc).treatments == grads
     old = {"schema_version": 5, "kind": "support_record", "sections": {"steering": doc["sections"]["treatments"]}}
     assert SupportRecord.from_mapping(migrate(old)[0]).treatments == grads  # schema 5 named the section `steering`

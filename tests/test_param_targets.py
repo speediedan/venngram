@@ -94,7 +94,7 @@ def test_a_delta_operand_is_a_weight_patch_applied_only_by_a_weights_op(tmp_path
                             operands={"edit": {"patch": "edit.yaml"}})
     with pytest.raises(AddressError, match="is a weight patch, which only a `weights` op applies"):
         read_treatment(in_a_stage, base_dir=tmp_path)
-    (tmp_path / "book.yaml").write_text(yaml.safe_dump({**doc["book"], "schema_version": 13,
+    (tmp_path / "book.yaml").write_text(yaml.safe_dump({**doc["book"], "schema_version": 14,
                                                          "treatments": {"edit": treatment.to_mapping()}}))
     entries = {e.path: e.kind for e in build_manifest(tmp_path, [("address_book", "book.yaml")]).documents}
     assert entries == {"book.yaml": "address_book", "edit.yaml": "weight_patch", "edit.safetensors": "weight_delta"}
@@ -155,7 +155,7 @@ def test_a_consumer_declares_parameter_targets():
     assert check_support(treatment, weights) == []
     record = SupportRecord(sections={"treatments": weights})
     doc = record.to_mapping()
-    assert doc["schema_version"] == 9 and SupportRecord.from_mapping(doc).treatments == weights
+    assert doc["schema_version"] == 10 and SupportRecord.from_mapping(doc).treatments == weights
     old = {"schema_version": 4, "kind": "support_record", "sections": {"steering": doc["sections"]["treatments"]}}
     assert SupportRecord.from_mapping(migrate(old)[0]).treatments == weights
 
@@ -163,7 +163,7 @@ def test_a_consumer_declares_parameter_targets():
 def test_an_op_declaring_a_parameter_target_round_trips():
     spec = op_spec_from_mapping({"name": "soft_zero", "targets": ["param_units"], "value": "none"})
     doc = write_op_specs([spec], name="weight-ops")
-    assert doc["schema_version"] == 3 and read_op_specs(doc, register=False) == (spec,)
+    assert doc["schema_version"] == 4 and read_op_specs(doc, register=False) == (spec,)
     assert op_spec_from_mapping({"name": "plain"}).targets == ("activation", "units", "features")
 
 

@@ -34,7 +34,7 @@ act on each step's parameter gradients, and a `readout` says what a gradient op'
 Named sets live in versioned YAML documents. They are data only, so loading one runs no code.
 
 ```yaml
-schema_version: 13
+schema_version: 14
 name: qwen3-tuning-sets
 portability: family   # or checkpoint: unit indices of one pinned model revision
 applies_to: {architectures: [Qwen3ForCausalLM]}

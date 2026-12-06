@@ -19,7 +19,7 @@ document of **sections**, one per contract the consumer offers, and it opts in t
 
 .. code-block:: yaml
 
-    schema_version: 9
+    schema_version: 10
     kind: support_record
     name: finetuning-scheduler
     sections:
@@ -35,8 +35,8 @@ document of **sections**, one per contract the consumer offers, and it opts in t
 **Core sections** (:data:`CORE_SECTIONS`):
 
 - ``treatments``: the treatments it applies, as :class:`venngram.ops.Support` (ops, targets, token scopes, value
-  sources, transforms, sites, bases), whether it steers activations with them or applies their ``weights`` and
-  ``gradients`` ops while tuning;
+  sources, transforms, sites, bases, whether it binds an execution pass), whether it steers activations with them or
+  applies their ``weights`` and ``gradients`` ops while tuning;
 - ``tuning``: address books whose sets select tensors to tune (:class:`TuningSupport`);
 - ``circuits``: traced or validated circuits, attribution graphs in general (:class:`CircuitSupport`), and, under
   ``subsets``, the treatments over graph subsets it applies (:class:`SubsetSupport`). This section is a
@@ -77,7 +77,7 @@ from venngram.resolve import _of_values, _split, GRADIENT_FORMS, gradient_forms
 
 #: The support record schema this venngram writes and reads, the only one it reads (:mod:`venngram.migrate` brings an
 #: older record current).
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 CORE_SECTIONS = ("treatments", "tuning", "circuits", "formats")
 #: How a tuning consumer honours a unit set: ``none`` (it refuses them), ``unit-adapter`` (through a module whose
 #: parameters are per-unit values) or ``grad-mask`` (only under ``of: grad``, masking each tensor's gradient).
@@ -754,6 +754,8 @@ def _treatments_mapping(s: Support) -> dict[str, Any]:
         out["gradient_ops"] = sorted(s.gradient_ops)
     if s.readouts:
         out["readouts"] = sorted(s.readouts)
+    if s.passes:
+        out["passes"] = True
     if s.routes:
         out["routes"] = sorted(s.routes)
     return out

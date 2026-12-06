@@ -6,7 +6,7 @@ stamps it:
 
 | kind | schema version |
 | --- | --- |
-| address book (`address_book`) | 13 |
+| address book (`address_book`) | 14 |
 | unit set sidecar (`units`) | 2 |
 | unit table (`unit_table`) and its rows sidecar (`unit_table_rows`) | 1 |
 | graph subset (`graph_subset`) and its table sidecar (`graph_table`) | 1 |
@@ -15,8 +15,8 @@ stamps it:
 | overlay map (`component_map` with `overlay:`) | 5 |
 | rules (`rules`) | 2 |
 | verification record (`verification_record`) | 1 |
-| support record (`support_record`) | 9 |
-| op declarations (`op_specs`) | 3 |
+| support record (`support_record`) | 10 |
+| op declarations (`op_specs`) | 4 |
 | registry index header (`index`) | 1 |
 | manifest (`venngram.yaml`) | 1 |
 

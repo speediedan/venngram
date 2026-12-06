@@ -36,8 +36,11 @@ component map       2-6 -> 7    none (each schema added to the one before: ``kin
 overlay map         4 -> 5      none (schema 5 adds templates)
 support record      1 -> 2      the top-level steering contract moves under ``sections.steering``
 support record      2-8 -> 9    ``sections.steering`` is renamed ``treatments``, ``circuits.evidence`` ``levels``
-address book        1-12 -> 13  none (each schema added a feature to the one before)
-op_specs            1-2 -> 3    none (schema 2 adds parameter targets, 3 path targets and ``choices``)
+support record      9 -> 10     none (schema 10 adds ``passes`` to the ``treatments`` section)
+address book        1-13 -> 14  none (each schema added a feature to the one before; 14 adds a stage's ``visit`` and
+                                the ``low_rank_map`` operand)
+op_specs            1-3 -> 4    none (schema 2 adds parameter targets, 3 path targets and ``choices``, 4 the
+                                ``low_rank_map`` operand kind)
 unit set sidecar    1 -> 2      its header's schema only (schema 2 adds element masks); its sets are unchanged
 ==================  ==========  ==================================================================================
 
@@ -142,7 +145,7 @@ def _support_record(doc: dict[str, Any], source: str, steps: list[str]) -> dict[
         doc = {"schema_version": 2, "kind": "support_record", **head, "sections": {"steering": steering}}
         steps.append("support record 1 -> 2: the steering contract moved under `sections.steering`")
         version = 2
-    if version is not None:
+    if version is not None and version < 9:
         sections = doc.get("sections")
         if not isinstance(sections, Mapping):
             raise ValueError(f"{source}: `sections` maps each contract the consumer offers to its declaration.")
@@ -155,9 +158,10 @@ def _support_record(doc: dict[str, Any], source: str, steps: list[str]) -> dict[
             if new == "circuits" and isinstance(body, Mapping) and "evidence" in body:
                 body = {("levels" if k == "evidence" else k): v for k, v in body.items()}
             renamed[new] = body
-        doc = {**doc, "schema_version": SCHEMA_VERSION, "sections": renamed}
-        steps.append(f"support record {version} -> {SCHEMA_VERSION}: `sections.steering` is now `treatments` and "
+        doc = {**doc, "schema_version": 9, "sections": renamed}
+        steps.append(f"support record {version} -> 9: `sections.steering` is now `treatments` and "
                      "`circuits.evidence` `levels`")
+    _restamp(doc, "support_record", "support record", SCHEMA_VERSION, source, steps)
     SupportRecord.from_mapping(doc, source=source)
     return doc
 

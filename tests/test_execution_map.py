@@ -107,7 +107,7 @@ def test_book_sets_keep_passes_and_allow_set_algebra(document):
     expr = parse("point:state.enter & layers:12 & passes:2")
     assert parse(to_mapping(expr)) == parse(to_string(expr)) == expr
     sets = {"entered": to_mapping(expr), "active": "point:state.active & layers:12"}
-    book = AddressBook.from_mapping({"schema_version": 13, "sets": sets})
+    book = AddressBook.from_mapping({"schema_version": 14, "sets": sets})
     execution = from_document(document).execution
     resolved = execution.resolve("(@active & passes:2) | @entered", book.sets())
     assert {s.point for s in resolved} == {"state.enter", "state.active"}
@@ -123,7 +123,7 @@ def test_book_sets_keep_passes_and_allow_set_algebra(document):
     "@loop",
 ])
 def test_treatment_rejects_execution_passes_in_its_target(target):
-    book = {"schema_version": 13, "sets": {"target": target,
+    book = {"schema_version": 14, "sets": {"target": target,
             "loop": "point:resid_post & layers:[12] & units:[5] & passes:2"}, "treatments": {
                 "edit": {"model": {"id": "example/model", "revision": "pinned"}, "stages": [{"site": "resid_post",
                          "ops": [{"op": "add", "target": {"set": "target"}, "value": {"dose": 1.0}}]}]}}}
@@ -132,7 +132,7 @@ def test_treatment_rejects_execution_passes_in_its_target(target):
 
 
 def test_treatment_rejects_execution_passes_in_a_path_waypoint():
-    book = {"schema_version": 13,
+    book = {"schema_version": 14,
             "sets": {"p": {"path": ["component:embed", "point:state.active & layers:12 & passes:2"]}},
             "treatments": {"cut": {"model": {"id": "example/model", "revision": "pinned"},
                                    "gradients": [{"op": "stop", "target": {"set": "p"}}]}}}

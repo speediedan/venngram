@@ -30,7 +30,8 @@ and a path into its value. The call index counts that module's own calls within 
 checkpoint recomputation add calls beyond this timeline. The map binds a module at most once at each visit.
 The layer runs on every pass, the message gate starts on pass two, and the shared message module runs at each layer
 of passes two and three. An explicit message address for a layer on pass one is refused. With `passes` omitted,
-the resolver returns every visit that exposes the point. Treatments require sets without `passes`.
+the resolver returns every visit that exposes the point. A treatment binds a pass on its stage
+(`visit: {layers: [12], passes: 3}`), and its sets stay without `passes`.
 
 Call `site.read(args, token=-1)` on a positional input hook or `site.read(output, token=-1)` on an output hook to
 read the last token. Leave out `token` to keep the full sequence. The consumer owns hooks and any writes.

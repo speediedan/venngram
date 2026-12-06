@@ -18,7 +18,7 @@ composable (books import books, by namespace) and versioned.
 
 .. code-block:: yaml
 
-    schema_version: 13
+    schema_version: 14
     name: qwen3-tuning-sets
     portability: family          # family: roles, layers, modules, components; checkpoint: units of one model revision
     applies_to: {architectures: [Qwen3ForCausalLM]}
@@ -126,7 +126,7 @@ from venngram.units import sidecar_root
 
 #: The address book schema this venngram writes and reads, the only one it reads (:mod:`venngram.migrate` brings an
 #: older book current).
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 PORTABILITY = ("family", "checkpoint")
 STRUCTURE_LEVELS = ("physical", "vocabulary")
 _SET_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")

@@ -24,7 +24,11 @@ remove the component in a span, a ``fraction`` of it), ``patch`` (swap coordinat
 ``clamp`` (bound coordinates in a basis) and ``replace_with_error`` (a straight-through substitution: for an operand
 ``o`` at an activation ``x`` it gives ``o + sg(x - o)``, where ``sg`` stops the gradient, so the forward value is ``x``
 and the gradient through the substitution reaches ``o``, not ``x``; the error term a spliced latent model trains
-with). An op's ``of`` says which target sets it may act on: values, gradients (``of: grad``), or both.
+with), and ``low_rank_affine`` (an edit that depends on its input: for a ``low_rank_map`` operand with factors ``down``
+(``A``, ``d x r``) and ``up`` (``B``, ``r x d``) and optional ``bias`` ``b``, ``mean`` ``m`` and ``scale`` ``s``, it
+maps each position's activation ``x``, a row vector, to ``x + s * ((((x - m) / s) A) B) + b``, where ``*`` and ``/`` are
+elementwise, an absent ``bias`` or ``mean`` is zero and an absent ``scale`` one; with both absent it is the plain ``x +
+(x A) B + b``). An op's ``of`` says which target sets it may act on: values, gradients (``of: grad``), or both.
 
 **Targets** are an activation (no target), the ``units`` or ``features`` a book set names at a site, or a **parameter**:
 a whole tensor (``param``) or units of it along its unit axis (``param_units``; :data:`~venngram.maps.schema.UNIT_SIDES`
@@ -96,9 +100,9 @@ from venngram.paths import paths, WAYPOINT_KINDS, waypoint_kinds
 
 #: The ``op_specs`` schema this venngram writes and reads, the only one it reads (:mod:`venngram.migrate` brings an
 #: older document current).
-OP_SPECS_SCHEMA_VERSION = 3
+OP_SPECS_SCHEMA_VERSION = 4
 
-OPERAND_KINDS = ("none", "vector", "pair", "subspace", "delta")
+OPERAND_KINDS = ("none", "vector", "pair", "subspace", "delta", "low_rank_map")
 #: What an op may act on at a site: the whole activation, a set's units, a latent space's features.
 ACTIVATION_TARGETS = ("activation", "units", "features")
 #: What an op in a treatment's ``weights`` section may act on: a whole tensor, or units of it along its unit axis.
@@ -166,6 +170,7 @@ OPS: dict[str, OpSpec] = {spec.name: spec for spec in (
     OpSpec("clamp", ("vector", "subspace"), {"min": ParamSpec(), "max": ParamSpec()}, ("basis",), ("activation",),
            "none", at_least_one_of=("min", "max")),
     OpSpec("replace_with_error", ("none", "vector"), of=("value",)),
+    OpSpec("low_rank_affine", ("low_rank_map",), {}, ("basis",), ("activation",), "none", of=("value",)),
     OpSpec("stop", ("none",), {"reduce": _REDUCE}, (), PATH_TARGETS, "none", of=("grad",)),
     OpSpec("route", ("none",), {"reduce": _REDUCE}, (), PATH_TARGETS, "none", of=("grad",)),
 )}
@@ -432,7 +437,7 @@ def read_op_specs(doc: Any, *, source: str = "<inline>", register: bool = True) 
 
     .. code-block:: yaml
 
-        schema_version: 3
+        schema_version: 4
         kind: op_specs
         name: example-tensor-ops
         ops:
@@ -548,13 +553,16 @@ class Support:
         transforms: [statistic]           # default: none
         sites: [mlp.out.hook_in, "blocks.*"]   # names or fnmatch patterns; default: any
         bases: [unfolded]                 # default: any
+        passes: true                      # default: false
 
     ``of`` lists what its ops may act on: ``value`` (default) and, for a consumer that acts on the backward pass,
     ``grad`` (a target set with ``of: grad``). A parameter target (``param``, ``param_units``: a treatment's
     ``weights`` section) is declared in ``targets``. ``gradient_ops`` lists the ops it applies to parameter gradients (a
     treatment's ``gradients`` section, on targets it declares), and ``readouts`` the reductions it computes a readout
     with (:mod:`venngram.readouts`); none of either by default. ``routes`` lists the path waypoint kinds its route
-    resolver places (:mod:`venngram.paths`); none by default.
+    resolver places (:mod:`venngram.paths`); none by default. ``passes`` says whether it binds a stage to one execution
+    visit (a stage's ``visit``): a consumer that edits every call of a module leaves it false, and a treatment with such
+    a stage is refused rather than applied at every pass.
     """
 
     ops: frozenset[str]
@@ -571,6 +579,8 @@ class Support:
     routes: frozenset[str] = frozenset()
     """The waypoint kinds its route resolver places (:data:`venngram.paths.WAYPOINT_KINDS`: ``address``,
     ``graph_nodes``, ``anchor``); a path op on a path using another is refused. None by default."""
+    passes: bool = False
+    """Whether it applies a stage at the one execution visit the stage names (:class:`venngram.treatment.Visit`)."""
 
     def site_ok(self, site: str) -> bool:
         if self.sites is None:
@@ -593,7 +603,7 @@ class Support:
         if "kind" in doc or "schema_version" in doc:
             raise ValueError(f"{source}: this is a whole document, not a `treatments` section; read a "
                              "`kind: support_record` document with `venngram.support.SupportRecord.from_mapping`.")
-        unknown = set(doc) - {"name", "ops", *_SUPPORT_FIELDS}
+        unknown = set(doc) - {"name", "ops", "passes", *_SUPPORT_FIELDS}
         if unknown:
             raise ValueError(f"{source}: unknown `treatments` section keys {sorted(unknown)}.")
         if "ops" not in doc:
@@ -611,6 +621,10 @@ class Support:
                 raise ValueError(f"{source}: `{key}` names {bad}, which venngram does not define (known: "
                                  f"{list(allowed or ())}).")
             fields[key] = frozenset(raw)
+        if "passes" in doc:
+            if not isinstance(doc["passes"], bool):
+                raise ValueError(f"{source}: `passes` is true or false, got {doc['passes']!r}.")
+            fields["passes"] = doc["passes"]
         name = doc.get("name")
         return cls(**fields, name=str(name) if name is not None else None)
 
@@ -659,6 +673,10 @@ def check_support(treatment: Any, support: Support) -> list[str]:
         where = f"stage {i} ({stage.site})"
         if not support.site_ok(stage.site):
             out.append(f"{where}: the site `{stage.site}` is not one this consumer reaches")
+        visit = getattr(stage, "visit", None)
+        if visit is not None and not support.passes:
+            out.append(f"{where}: it applies at pass {visit.passes} of layers {list(visit.layers)} alone, and this "
+                       "consumer does not bind a stage to an execution pass (`passes` is false)")
         for j, op in enumerate(stage.ops):
             if getattr(op, "graph", None) is not None:
                 continue  # a graph op is checked against a `circuits` section's `subsets`

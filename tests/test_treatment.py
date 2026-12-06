@@ -22,7 +22,7 @@ def book_doc(sets, model=MODEL):
                          "units": {k: sorted(v) for k, v in sorted(units.items())}}
         else:
             out[name] = units
-    return {"schema_version": 13, "name": "book", "portability": "checkpoint",
+    return {"schema_version": 14, "name": "book", "portability": "checkpoint",
             "applies_to": {"models": [{"id": model["id"], "revision": model["revision"]}]}, "sets": out}
 
 
@@ -360,9 +360,9 @@ def test_a_book_carries_its_treatments_by_name():
     again = Treatment.from_mapping(steer.to_mapping(), book, name="steer")
     assert again.to_mapping() == steer.to_mapping() and again.stages == steer.stages
     assert "treatments" not in book.extra and "book" not in steer.to_mapping()
-    adds = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "adds",
+    adds = SupportRecord.from_mapping({"schema_version": 10, "kind": "support_record", "name": "adds",
                                        "sections": {"treatments": {"ops": ["add"]}}})
-    scales = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "scales",
+    scales = SupportRecord.from_mapping({"schema_version": 10, "kind": "support_record", "name": "scales",
                                          "sections": {"treatments": {"ops": ["scale"]}}})
     assert adds.check_treatments(book) == []
     assert scales.check_treatments(book) and scales.check_treatments(book)[0].startswith("treatment `steer`: ")

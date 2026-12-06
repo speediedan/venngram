@@ -17,6 +17,31 @@ cases:
     op: replace_with_error
     inputs: {x: [0.5, 2.0], o: [0.5, 2.0], g: [3.0, -1.0]}
     expect: {value: [0.5, 2.0], grad_o: [3.0, -1.0], grad_x: [0.0, 0.0]}
+  # low_rank_affine on one position's activation `x` (a row vector of d entries): `shape` is [d, r], `down` (d x r) and
+  # `up` (r x d) are row-major, and an absent `bias` or `mean` is zero, an absent `scale` one. `value` is
+  # x + s * ((((x - m) / s) down) up) + b, and `grad_x` the gradient that reaches `x` for `g` arriving at the output.
+  - name: low-rank-affine-without-normalization-or-bias
+    op: low_rank_affine
+    inputs: {x: [1, 2, -1], shape: [3, 2], down: [1, 0, 0, 2, 1, -1], up: [0.5, 0, 1, 0, 1, -1]}
+    expect: {value: [1, 7, -6]}
+  - name: low-rank-affine-adds-its-bias
+    op: low_rank_affine
+    inputs: {x: [1, 2, -1], shape: [3, 2], down: [1, 0, 0, 2, 1, -1], up: [0.5, 0, 1, 0, 1, -1], bias: [0.25, -0.5, 1]}
+    expect: {value: [1.25, 6.5, -5]}
+  - name: low-rank-affine-acts-on-the-normalized-state-and-scales-back
+    op: low_rank_affine
+    inputs: {x: [1, 2, -1], shape: [3, 2], down: [1, 0, 0, 2, 1, -1], up: [0.5, 0, 1, 0, 1, -1], bias: [0.25, -0.5, 1],
+             mean: [0.5, 1, -2], scale: [0.5, 2, 4]}
+    expect: {value: [1.5625, 3, 2]}
+  - name: low-rank-affine-passes-the-gradient-through-both-terms
+    op: low_rank_affine
+    inputs: {x: [1, 2, -1], shape: [3, 2], down: [1, 0, 0, 2, 1, -1], up: [0.5, 0, 1, 0, 1, -1], bias: [0.25, -0.5, 1],
+             mean: [0.5, 1, -2], scale: [0.5, 2, 4], g: [1, -1, 2]}
+    expect: {value: [1.5625, 3, 2], grad_x: [17.5, -11, 6.5625]}
+  - name: low-rank-affine-with-a-zero-up-factor-is-the-identity
+    op: low_rank_affine
+    inputs: {x: [1, 2, -1], shape: [3, 2], down: [1, 0, 0, 2, 1, -1], up: [0, 0, 0, 0, 0, 0], mean: [0.5, 1, -2], scale: [0.5, 2, 4]}
+    expect: {value: [1, 2, -1]}
   # Parameter forms (a treatment's `weights` section). A tensor `w` is row-major in its stored `shape`; `dim` is the
   # dimension its units run along (venngram.maps.structure.MapStructure.unit_dim), so a case holds for any layout.
   # Where a weight edit has an exact activation counterpart, at token scope `all`, a case expects both forms of the

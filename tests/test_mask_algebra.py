@@ -75,14 +75,14 @@ def test_algebra_is_a_gradient_form_a_consumer_declares():
     assert "mask-algebra" in gradient_forms(f"{DOWN} & units:[0] & units:[1]")
     assert "mask-algebra" in gradient_forms(f"{DOWN} - ({DOWN} & units:[1])")
     assert "mask-algebra" not in gradient_forms(f"{DOWN} & units:[0] | {DOWN} & units:[1]")
-    book = AddressBook.from_mapping({"schema_version": 13, "name": "b",
+    book = AddressBook.from_mapping({"schema_version": 14, "name": "b",
                                      "sets": {"s": f"{DOWN} & units:[0] & units:[1]"}}, source="b")
     tuning = {"fields": ["role", "name", "module", "layers", "component", "leaf", "units", "of"], "targets": ["param"],
               "units": "unit-adapter"}
-    record = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "t",
+    record = SupportRecord.from_mapping({"schema_version": 10, "kind": "support_record", "name": "t",
                                          "sections": {"tuning": tuning}})
     assert any("mask-algebra" in line for line in record.check_book(book))
-    record = SupportRecord.from_mapping({"schema_version": 9, "kind": "support_record", "name": "t",
+    record = SupportRecord.from_mapping({"schema_version": 10, "kind": "support_record", "name": "t",
                                          "sections": {"tuning": {**tuning, "gradients": ["mask-algebra"]}}})
     assert record.check_book(book) == []
 
@@ -177,11 +177,11 @@ def test_a_book_with_an_element_mask_is_a_checkpoint_book(masks):
     root, ref, down, _ = masks
     sets = {"d": {"component": "mlp.out", "leaf": "weight", "of": "grad", "units": elements(ref, "down")}}
     pinned = {"portability": "checkpoint", "applies_to": {"models": [{"id": "org/m", "revision": "abc"}]}}
-    book = AddressBook.from_mapping({"schema_version": 13, "name": "b", "sets": sets, **pinned}, base_dir=root)
+    book = AddressBook.from_mapping({"schema_version": 14, "name": "b", "sets": sets, **pinned}, base_dir=root)
     space, shapes = mlp_space("out_in")
     with sidecar_root(root):
         assert gradient_selections("@d", space, book.sets(), shapes=shapes)["layers.0.down.weight"].elements == down
     with pytest.raises(AddressError, match="so the book is `portability: checkpoint`"):
-        AddressBook.from_mapping({"schema_version": 13, "name": "b", "sets": sets}, base_dir=root)
+        AddressBook.from_mapping({"schema_version": 14, "name": "b", "sets": sets}, base_dir=root)
     inline = AddressBook.from_mapping({"sets": sets, **pinned}, base_dir=root, inline=True)
-    assert inline.schema_version == 13
+    assert inline.schema_version == 14

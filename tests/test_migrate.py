@@ -33,8 +33,8 @@ from venngram.units import read_units, write_units
 
 SCHEMAS = Path(__file__).parent / "schemas"
 FIXTURES = sorted(SCHEMAS.glob("*.yaml"))
-CURRENT = {"component_map": 7, "overlay_map": 5, "support_record": 9, "address_book": 13, "rules": 2,
-           "op_specs": 3, "weight_patch": 1, "graph_subset": 1, "unit_table": 1}
+CURRENT = {"component_map": 7, "overlay_map": 5, "support_record": 10, "address_book": 14, "rules": 2,
+           "op_specs": 4, "weight_patch": 1, "graph_subset": 1, "unit_table": 1}
 READERS = {
     "component_map": lambda doc, source: from_document(doc, source),
     "overlay_map": lambda doc, source: overlay_from_document(doc, source),
@@ -61,6 +61,7 @@ def test_every_published_schema_has_a_fixture():
                                                             "support_record_v4", "support_record_v5",
                                                             "support_record_v6", "support_record_v7",
                                                             "support_record_v8", "support_record_v9",
+                                                            "support_record_v10",
                                                             "graph_subset_v1", "unit_table_v1",
                                                             "address_book_v1",
                                                             "address_book_v2", "address_book_v3",
@@ -68,9 +69,9 @@ def test_every_published_schema_has_a_fixture():
                                                             "address_book_v6", "address_book_v7",
                                                             "address_book_v8", "address_book_v9",
                                                             "address_book_v10", "address_book_v11", "address_book_v12",
-                                                            "address_book_v13",
+                                                            "address_book_v13", "address_book_v14",
                                                             "rules_v2",
-                                                            "op_specs_v1", "op_specs_v2", "op_specs_v3",
+                                                            "op_specs_v1", "op_specs_v2", "op_specs_v3", "op_specs_v4",
                                                             "weight_patch_v1"} == names
     assert {p.stem.rsplit("_v", 1)[0] for p in CURRENT_FIXTURES} == set(CURRENT)  # a reader golden for every kind
 
@@ -109,18 +110,19 @@ def test_the_steps_are_the_documented_changes():
     assert steps == ["component map 1 -> 2: `facts` renamed `properties`", "component map 2 -> 7: version only"]
     record, steps = migrate(load(SCHEMAS / "support_record_v1.yaml"))
     assert record["sections"] == {"treatments": {"ops": ["add", "scale"], "targets": ["units"], "tokens": ["all"]}}
-    assert record["name"] == "golden-steerer" and record["schema_version"] == 9
+    assert record["name"] == "golden-steerer" and record["schema_version"] == 10
     assert steps == ["support record 1 -> 2: the steering contract moved under `sections.steering`",
-                     "support record 2 -> 9: `sections.steering` is now `treatments` and `circuits.evidence` `levels`"]
+                     "support record 2 -> 9: `sections.steering` is now `treatments` and `circuits.evidence` `levels`",
+                     "support record 9 -> 10: version only"]
     traced = {"schema_version": 6, "kind": "support_record", "sections": {"circuits": {"evidence": ["traced"]}}}
     record, steps = migrate(traced)
-    assert record["sections"] == {"circuits": {"levels": ["traced"]}} and record["schema_version"] == 9
+    assert record["sections"] == {"circuits": {"levels": ["traced"]}} and record["schema_version"] == 10
     record, steps = migrate(load(SCHEMAS / "support_record_v6.yaml"))
-    assert record["schema_version"] == 9 and len(steps) == 1  # uses neither old name: restamped only
+    assert record["schema_version"] == 10 and len(steps) == 2  # uses neither old name: restamped only
     book, steps = migrate(load(SCHEMAS / "address_book_v1.yaml"))
-    assert book["schema_version"] == 13 and steps == ["address book 1 -> 13: version only"]
+    assert book["schema_version"] == 14 and steps == ["address book 1 -> 14: version only"]
     specs, steps = migrate(load(SCHEMAS / "op_specs_v1.yaml"))
-    assert specs["schema_version"] == 3 and steps == ["op_specs 1 -> 3: version only"]
+    assert specs["schema_version"] == 4 and steps == ["op_specs 1 -> 4: version only"]
     overlay, steps = migrate(load(SCHEMAS / "overlay_map_v4.yaml"))
     assert overlay["schema_version"] == 5 and steps == ["overlay map 4 -> 5: version only"]
 
@@ -180,12 +182,12 @@ def test_a_book_citing_an_older_sidecar_is_migrated_with_it(tmp_path, capsys):
     assert sidecar_version(tmp_path / "units.safetensors") == 1  # nothing written without --write
     assert main([str(path), "--write"]) == 0
     err = capsys.readouterr().err
-    assert "address book 12 -> 13" in err and "units.safetensors: unit set sidecar 1 -> 2" in err
+    assert "address book 12 -> 14" in err and "units.safetensors: unit set sidecar 1 -> 2" in err
     migrated = load(path)
     new = migrated["sets"]["wide"]["units"][3]["sha256"]
     assert new != digest and sidecar_version(tmp_path / "units.safetensors") == 2
     assert read_units(tmp_path / "units.safetensors", "units", sha256=new) == (tuple(range(0, 900, 3)), 1024)
-    assert AddressBook.from_file(path).schema_version == 13
+    assert AddressBook.from_file(path).schema_version == 14
 
 
 def test_the_command_migrates_a_sidecar_alone(tmp_path, capsys):

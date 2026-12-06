@@ -27,12 +27,12 @@ def write_docs(root: Path) -> None:
     (root / "books").mkdir(parents=True)
     value = units_value({15: DENSE, 16: [7, 8]}, 9216, root / "books" / "chess.safetensors", relative_to=root / "books")
     (root / "books" / "common.yaml").write_text(yaml.safe_dump(
-        {"schema_version": 13, "name": "common", "sets": {"mlp": {"component": "mlp.out"}}}))
+        {"schema_version": 14, "name": "common", "sets": {"mlp": {"component": "mlp.out"}}}))
     (root / "books" / "chess.yaml").write_text(yaml.safe_dump({
-        "schema_version": 13, "name": "chess", "portability": "checkpoint", "applies_to": {"models": [MODEL]},
+        "schema_version": 14, "name": "chess", "portability": "checkpoint", "applies_to": {"models": [MODEL]},
         "imports": {"base": "common.yaml"}, "sets": {"chess": {"point": "mlp.out.hook_in", "units": value}}}))
     (root / "books" / "steer.yaml").write_text(yaml.safe_dump({
-        "schema_version": 13, "name": "steer", "imports": {"chess": "chess.yaml"}, "sets": {"top": {"layers": "-4:"}},
+        "schema_version": 14, "name": "steer", "imports": {"chess": "chess.yaml"}, "sets": {"top": {"layers": "-4:"}},
         "treatments": {"chess": {"model": {**MODEL, "revision_source": "pinned"}, "stages": [{
             "site": "mlp.out.hook_in", "ops": [{"op": "add", "target": {"set": "chess.chess"},
                                                "value": {"dose": 0.8}}]}]}}}))
@@ -48,7 +48,7 @@ def test_a_manifest_lists_each_document_with_what_it_needs(tmp_path):
     assert set(by_path) == {"books/steer.yaml", "books/chess.yaml", "books/common.yaml", "books/chess.safetensors"}
     assert by_path["books/chess.yaml"].kind == "address_book" and by_path["books/chess.safetensors"].kind == "units"
     assert by_path["books/chess.yaml"].needs == ("books/chess.safetensors", "books/common.yaml")
-    assert by_path["books/steer.yaml"].schema_version == 13
+    assert by_path["books/steer.yaml"].schema_version == 14
     assert {e.path for e in manifest.closure("books/steer.yaml")} == set(by_path)
     assert all(e.sha256 == sha256_of(tmp_path / e.path) for e in manifest.documents)
     manifest.write(tmp_path)
@@ -150,12 +150,12 @@ def test_a_book_imports_another_by_reference(tmp_path):
     dest, manifest = published(tmp_path)
     sha = {e.path: e.sha256 for e in manifest.documents}["books/chess.yaml"]
     mine = tmp_path / "mine.yaml"
-    mine.write_text(yaml.safe_dump({"schema_version": 13, "name": "mine",
+    mine.write_text(yaml.safe_dump({"schema_version": 14, "name": "mine",
                                     "imports": {"chess": f"local:{dest}:books/chess.yaml#{sha}"},
                                     "sets": {"late": {"layers": "16:", "exclude": "@chess.base.mlp"}}}))
     sets = AddressBook.from_file(mine).sets()
     assert sets["chess.chess"].units.for_layer(15, 9216) == tuple(DENSE)
-    mine.write_text(yaml.safe_dump({"schema_version": 13, "name": "mine",
+    mine.write_text(yaml.safe_dump({"schema_version": 14, "name": "mine",
                                     "imports": {"chess": f"local:{dest}:books/chess.yaml#{'0' * 64}"},
                                     "sets": {"all": {"layers": ":"}}}))
     with pytest.raises(AddressError, match="did not fetch"):

@@ -109,7 +109,7 @@ select("component:attn.q | component:attn.k", space)          # query and key pr
 and it may also carry treatments (what to do to its sets) and the findings they read:
 
 ```yaml
-schema_version: 13
+schema_version: 14
 name: llama-tuning-sets
 portability: family   # or checkpoint: unit indices of one pinned model revision
 applies_to: {architectures: [LlamaForCausalLM]}

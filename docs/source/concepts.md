@@ -36,7 +36,7 @@ Three address fields name the coordinate system a target is read in, rather than
 They are one idea, a change of basis at a site, and they stay three fields because their providers differ, which is
 why each validates differently. A fourth such field would be the time to merge them into one.
 
-## Sidecars: one tier, four kinds
+## Sidecars: one tier, five kinds
 
 A **sidecar** is a binary file (safetensors) that carries a document's bulk data, is cited by the document as
 `{file, sha256}`, and is never opened on its own:
@@ -45,6 +45,7 @@ A **sidecar** is a binary file (safetensors) that carries a document's bulk data
 | --- | --- | --- |
 | `units` | large unit sets | an address book |
 | `weight_delta` | a weight patch's tensors | a `weight_patch` |
+| `operands` | a treatment's operand tensors | an address book |
 | `graph_table` | a graph subset's node values | a `graph_subset` |
 | `unit_table_rows` | a unit table's rows | a `unit_table` |
 
