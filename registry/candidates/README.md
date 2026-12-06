@@ -58,5 +58,7 @@ cmp /tmp/inkling2_mini.yaml registry/candidates/inkling2_mini.yaml
 The generator builds the full module tree on the meta device and checks parameter ownership, widths, layouts, head
 sizes and every hook path. It also runs the same implementation on the CPU at reduced widths, preserving all 48
 visits and attention variants. Hooks check that all 609 mapped calls occur and that their paths return finite tensors
-at the chosen token. The forward checks the layer order and confirms each pass uses the same query parameter object
-for a given layer.
+at the chosen token. The library's call check (`check_execution` with a forward) confirms the 48 visits run in the
+declared order and each mapped call runs at its declared visit. A copy with two passes' message call indices swapped
+fails, naming the swapped point. The forward also checks the component order and confirms each pass uses the same
+query parameter object for a given layer.
