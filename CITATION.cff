@@ -1,0 +1,22 @@
+# Zenodo reads this file at each released tag for the archived record's metadata, and GitHub's "Cite this repository"
+# reads it on main. Keep it valid (tests/test_citation.py checks it): an invalid file fails Zenodo's import.
+# `version`, `date-released` and the DOIs under `identifiers` are written after each release by
+# `python scripts/update_citation.py`, from the DOIs Zenodo mints; none exists before the first release.
+cff-version: 1.2.0
+message: "If you use venngram, please cite it using these metadata."
+type: software
+title: "venngram"
+abstract: "A set-algebraic protocol for model addressing: a cross-architecture, data-only way to share precisely which parts of a model you mean and what to do to them."
+authors:
+  - family-names: "Dale"
+    given-names: "Dan"
+license: "Apache-2.0"
+url: "https://venngram.readthedocs.io/"
+repository-code: "https://github.com/speediedan/venngram"
+keywords:
+  - interpretability
+  - fine-tuning
+  - steering
+  - model addressing
+  - pytorch
+  - sparse autoencoders

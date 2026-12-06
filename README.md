@@ -7,6 +7,8 @@
 
 # venngram
 
+<!-- citation:badge (the concept DOI badge, written by scripts/update_citation.py after the first release) -->
+
 <h3>A set-algebraic protocol for model addressing</h3>
 
 venngram is a cross-architecture, data-only way to share precisely which parts of a model you mean and what to do to
@@ -132,6 +134,22 @@ what it honours in a support record, so a document asking for more is refused by
 Two agent skills, in the open skill format, live in `.agents/skills/` (mirrored in `.claude/skills/`):
 `venngram-addressing`, for composing, resolving and debugging addresses and writing address books (its examples run
 in the test suite), and `venngram-component-map`, for finding, drafting and verifying an architecture's component map.
+
+## Citing venngram
+
+Zenodo archives every venngram release and gives it a DOI, with one concept DOI for all versions. `CITATION.cff` lists
+them, and GitHub's "Cite this repository" builds a citation from it. Please cite:
+
+<!-- citation:bibtex (the concept DOI is added by scripts/update_citation.py after the first release) -->
+```bibtex
+@software{dale_venngram,
+    author    = {Dan Dale},
+    title     = {{venngram}: A set-algebraic protocol for model addressing},
+    year      = {2026},
+    publisher = {Zenodo},
+    url       = {https://github.com/speediedan/venngram}
+}
+```
 
 ## License
 
