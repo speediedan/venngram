@@ -14,6 +14,7 @@
 import argparse
 from collections import defaultdict
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import torch
@@ -21,7 +22,7 @@ import yaml
 
 from venngram.maps import MapStructure, from_document, verify
 from venngram.maps.drafter import map_document
-from venngram.maps.verification import check_order, with_layouts
+from venngram.maps.verification import check_execution, check_order, with_layouts
 
 
 ARCHITECTURE = "Inkling2LoopForConditionalGeneration"
@@ -149,14 +150,38 @@ def reduced_config(config):
     return cfg
 
 
+def forward(module):
+    """One four-token text forward, without a cache, of the reduced model."""
+    with torch.inference_mode():
+        logits = module(input_ids=torch.tensor([[1, 2, 3, 4]]), use_cache=False).logits
+    assert tuple(logits.shape) == (1, 4, module.config.text_config.unpadded_vocab_size), logits.shape
+
+
+def swapped(cmap, point, layer):
+    """A copy of ``cmap`` whose ``point`` calls at the second and third passes of ``layer`` trade call indices."""
+    sites = list(cmap.execution.sites)
+    a, b = (i for i, s in enumerate(sites) if s.point == point and s.visit.layer == layer and s.visit.pass_number > 1)
+    sites[a], sites[b] = (replace(sites[a], call_index=sites[b].call_index),
+                          replace(sites[b], call_index=sites[a].call_index))
+    return replace(cmap, execution=replace(cmap.execution, sites=tuple(sites)))
+
+
 def verify_forward(model, cmap):
-    """Run the real model implementation at reduced widths and compare every planned hook with the trace."""
+    """Run the real model implementation at reduced widths and compare every planned call with the trace."""
     execution = cmap.execution
     assert execution is not None
+    calls = check_execution(cmap, model, forward)
+    assert calls.status == "passed", calls.problems
+    negative = check_execution(swapped(cmap, "message.raw.q", 12), model, forward)
+    assert [str(p) for p in negative.problems] == [
+        "model.language_model.message_input: `message.raw.q` call 6 is bound at layer 12 pass 3, the forward ran "
+        "it at layer 12 pass 2"
+    ], negative.problems
+    order = check_order(cmap, model, forward)
+    assert order.status == "passed", order.problems
     grouped = defaultdict(list)
     for site in execution.sites:
         grouped[site.module].append(site)
-    layer_calls = []
     params = defaultdict(list)
     observed = defaultdict(int)
 
@@ -169,30 +194,20 @@ def verify_forward(model, cmap):
                     value = site.read(args if site.hook == "input" else output, token=-1)
                     assert isinstance(value, torch.Tensor) and torch.isfinite(value).all(), (site, value)
                     if site.point == "state.active" and site.visit is not None:
-                        layer_calls.append((site.visit.layer, i + 1))
                         params[site.visit.layer].append(id(module.self_attn.q_proj.linear.weight))
 
         return hook
 
     hooks = [model.get_submodule(path).register_forward_hook(capture(path, sites)) for path, sites in grouped.items()]
     try:
-        def forward(module):
-            with torch.inference_mode():
-                logits = module(input_ids=torch.tensor([[1, 2, 3, 4]]), use_cache=False).logits
-            assert tuple(logits.shape) == (1, 4, module.config.text_config.unpadded_vocab_size), logits.shape
-
-        order = check_order(cmap, model, forward)
-        assert order.status == "passed", order.problems
+        forward(model)
     finally:
         for handle in hooks:
             handle.remove()
-    assert layer_calls == [(v.layer, v.pass_number) for v in execution.visits], layer_calls
     assert all(len(set(ids)) == 1 for ids in params.values()), params
     assert len({ids[0] for ids in params.values()}) == execution.depth
-    for path, sites in grouped.items():
-        assert observed[path] == 1 + max(s.call_index for s in sites), (path, observed[path])
-    print(f"{len(layer_calls)} layer visits, {len(params)} distinct query weights, "
-          f"{len(execution.sites)} activation site calls checked across {len(observed)} modules")
+    print(f"{calls.note}; {len(params)} distinct query weights; the swapped-visit copy fails as "
+          f"{negative.problems[0]}")
 
 
 def main():

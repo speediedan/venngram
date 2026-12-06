@@ -148,6 +148,13 @@ selects a visit to a weight layer. A resolved site gives the hook module, that m
 into its inputs or output. The [Inkling 2 Mini map](https://github.com/speediedan/venngram/blob/main/registry/candidates/README.md) shows how to address repeated
 attention and MoE layers with shared parameters.
 
+On a looped model the call index is the whole address of a visit: a timeline off by one call names the wrong pass and
+still resolves. Verification checks the declared depth and that each site's module exists. Pass a forward to check the
+calls themselves: `venngram.maps.verification.check_execution(cmap, model, run)` runs `run(model)` once, usually on a
+small randomly initialized instance with the same layer count and loops, and refuses the map when the observed visits, a
+module's call count, the visit a bound call runs at, or a site's path into its value differs from what the map declares.
+It names the first mismatch for each module.
+
 ```bash
 python -m venngram.maps.verification Qwen/Qwen3-0.6B --record qwen3.yaml   # or venngram.maps.verify(config_or_model)
 python -m venngram.maps.verification Qwen/Qwen3-0.6B --against qwen3.yaml  # a later run must observe the same order

@@ -29,6 +29,9 @@ of the same architecture.
 - **layout**: every row's recorded ``layout`` is the one its module's weight has
   (:func:`measure_layout`). A row that records none is counted, not failed: a unit along its tensor's axis is then
   refused where it is asked for. :func:`with_layouts` records the measured layouts into a map document.
+- **execution**: a map with an ``execution`` section declares the weight-layer depth the model has, and every site's
+  module exists. Given a forward (:func:`check_execution` with ``run``), it also observes the calls: the layer visits
+  in order, each module's call count, the visit each bound call runs at and that each site's path reaches a tensor;
 - **unit_block**: when a map records head sizes, each size divides its projection's unit-axis width
   and agrees with the measured size where available. The query and output head counts must match, as must the key
   and value head counts. Query heads must divide into equal groups over key/value heads.
@@ -411,8 +414,19 @@ def check_partition(cmap: ComponentMap, model: nn.Module) -> CheckResult:
     return CheckResult("partition", "failed" if problems else "passed", tuple(problems), f"{total} parameters")
 
 
-def check_execution(cmap: ComponentMap, model: nn.Module) -> CheckResult:
-    """Verify the execution map's weight-layer depth and all of its hook module paths."""
+def check_execution(cmap: ComponentMap, model: nn.Module, run: Callable[[nn.Module], Any] | None = None) -> CheckResult:
+    """Verify the execution map's weight-layer depth and all of its hook module paths and, given ``run``, the calls.
+
+    With ``run``, ``run(model)`` performs one forward (of a small, randomly initialized instance with the
+    architecture's layer count, loops and module classes) while hooks record every call of the weight layers' modules
+    and of each site's module, in order. The map is refused when the observed (layer, pass) sequence differs from its
+    visits, when a module is called more or fewer times than its timeline binds, when a bound call starts outside its
+    visit, or when a site's path does not reach a tensor. A call belongs to the visit whose layer call is the first to
+    end after the call starts, so work done for a layer before it is entered (a message computed for it) counts toward
+    that layer's visit. Each module reports its first mismatch, the modules in forward order. A call index is the whole
+    address of a visit on a looped model, so a timeline off by one call edits the wrong pass with no error anywhere:
+    this is the check that rules that out.
+    """
     execution = cmap.execution
     if execution is None:
         return CheckResult("execution", "skipped", note="no execution map")
@@ -424,8 +438,148 @@ def check_execution(cmap: ComponentMap, model: nn.Module) -> CheckResult:
     for path in sorted(paths):
         if not isinstance(submodule(model, path), nn.Module):
             problems.append(MapProblem(path, None, "execution site module does not exist"))
+    note = f"{len(paths)} hook modules for {len(execution.visits)} declared layer visits"
+    if run is None or problems:
+        return CheckResult("execution", "failed" if problems else "passed", tuple(problems), note)
+    template = cmap.block_template()
+    if template is None:
+        return CheckResult("execution", "failed", (MapProblem("execution", None, "the map has no `blocks.{i}` row, so "
+                                                              "its layer visits cannot be observed"),), note)
+    blocks = {template.replace("{i}", str(layer)): layer for layer in range(execution.depth)}
+    missing = sorted(p for p in blocks if not isinstance(submodule(model, p), nn.Module))
+    if missing:
+        return CheckResult("execution", "failed", tuple(MapProblem(p, None, "weight layer module does not exist")
+                                                        for p in missing), note)
+    try:
+        calls = _record_calls(model, run, set(blocks) | paths, execution.sites)
+    except Exception as err:  # the caller asked for the forward, so one that fails is a failed check, not a skip
+        return CheckResult("execution", "failed", (MapProblem("execution", None, f"the forward failed: "
+                                                              f"{type(err).__name__}: {err}"[:300]),), note)
+    problems = _call_problems(execution, blocks, calls)
     return CheckResult("execution", "failed" if problems else "passed", tuple(problems),
-                       f"{len(paths)} hook modules for {len(execution.visits)} declared layer visits")
+                       f"{note}; {sum(len(c) for p, c in calls.items() if p in paths)} calls observed")
+
+
+@dataclass
+class _Call:
+    """One observed module call: when it started and ended (ticks of one clock) and whether each bound site's path
+    reached a tensor."""
+
+    index: int
+    start: int
+    end: int = -1
+    unreadable: list[str] = field(default_factory=list)
+
+
+def _record_calls(model: nn.Module, run: Callable[[nn.Module], Any], paths: set[str],
+                  sites: Sequence[Any]) -> dict[str, list[_Call]]:
+    """Run ``run(model)`` once with hooks on ``paths``, returning each module's calls in order."""
+    calls: dict[str, list[_Call]] = {p: [] for p in paths}
+    open_calls: dict[str, list[_Call]] = {p: [] for p in paths}
+    bound: dict[tuple[str, int], list[Any]] = {}
+    for site in sites:
+        bound.setdefault((site.module, site.call_index), []).append(site)
+    tick = iter(range(1 << 62))
+
+    def read(path: str, call: _Call, index: int, hook: str, value: Any) -> None:
+        for site in bound.get((path, index), ()):
+            if site.hook != hook:
+                continue
+            try:
+                found = site.read(value)
+            except (IndexError, TypeError, KeyError, RuntimeError) as err:
+                call.unreadable.append(f"`{site.point}` path {list(site.path)} fails: {type(err).__name__}: {err}")
+                continue
+            if not isinstance(found, torch.Tensor):
+                call.unreadable.append(f"`{site.point}` path {list(site.path)} reaches a {type(found).__name__}, "
+                                       "not a tensor")
+
+    def before(path: str):
+        def hook(_m, args):
+            call = _Call(len(calls[path]), next(tick))
+            calls[path].append(call)
+            open_calls[path].append(call)
+            read(path, call, call.index, "input", args)
+        return hook
+
+    def after(path: str):
+        def hook(_m, _args, output):
+            call = open_calls[path].pop()
+            call.end = next(tick)
+            read(path, call, call.index, "output", output)
+        return hook
+
+    handles = []
+    for path in sorted(paths):
+        module = submodule(model, path)
+        assert isinstance(module, nn.Module)  # check_execution refused a missing module before this runs
+        handles += [module.register_forward_pre_hook(before(path)), module.register_forward_hook(after(path))]
+    try:
+        with torch.no_grad():
+            run(model)
+    finally:
+        for handle in handles:
+            handle.remove()
+    return calls
+
+
+def _call_problems(execution: Any, blocks: dict[str, int], calls: dict[str, list[_Call]]) -> list[MapProblem]:
+    """Compare the observed calls with the map's visits and site timelines (see :func:`check_execution`)."""
+    passes: dict[int, int] = {}
+    observed = []
+    for start, end, layer in sorted((c.start, c.end, blocks[p]) for p in blocks for c in calls[p]):
+        passes[layer] = passes.get(layer, 0) + 1
+        observed.append((layer, passes[layer], end))
+    declared = [(v.layer, v.pass_number) for v in execution.visits]
+    for step in range(max(len(declared), len(observed))):
+        want = declared[step] if step < len(declared) else None
+        got = observed[step][:2] if step < len(observed) else None
+        if want != got:
+            seen = "nothing" if got is None else f"layer {got[0]} pass {got[1]}"
+            wanted = "no further visit" if want is None else f"layer {want[0]} pass {want[1]}"
+            return [MapProblem("execution", None, f"visit {step} declares {wanted}, the forward ran {seen}")]
+    ends = [end for *_, end in observed]
+
+    def visit_of(start: int) -> int | None:
+        return next((step for step, end in enumerate(ends) if end > start), None)
+
+    def order(step: int | None) -> int:
+        return len(ends) if step is None else step
+
+    def name(step: int | None) -> str:
+        if step is None:
+            return "after the last visit"
+        visit = execution.visits[step]
+        return f"at layer {visit.layer} pass {visit.pass_number}"
+
+    by_module: dict[str, list[Any]] = {}
+    for site in execution.sites:
+        by_module.setdefault(site.module, []).append(site)
+    found: list[tuple[int, MapProblem]] = []
+    for path, sites in by_module.items():
+        seen, problem = calls[path], None
+        for site in sorted(sites, key=lambda s: (s.call_index, s.point)):
+            i, step = site.call_index, site.visit.step if site.visit is not None else None
+            if i >= len(seen):
+                where = f" {name(step)}" if step is not None else ""
+                problem = order(step), f"`{site.point}` binds call {i}{where}, the module ran only {len(seen)} times"
+                break
+            ran = visit_of(seen[i].start)
+            if step is not None and ran != step:
+                problem = step, f"`{site.point}` call {i} is bound {name(step)}, the forward ran it {name(ran)}"
+                break
+        bound = 1 + max(site.call_index for site in sites)
+        if problem is None and len(seen) > bound:
+            ran = visit_of(seen[bound].start)
+            problem = order(ran), (f"ran {len(seen)} times in one forward, its timeline binds {bound} calls (call "
+                                   f"{bound} runs {name(ran)})")
+        unreadable = next((call for call in seen if call.unreadable), None)
+        if problem is None and unreadable is not None:
+            problem = (order(visit_of(unreadable.start)),
+                       f"call {unreadable.index}: {'; '.join(unreadable.unreadable)}")
+        if problem is not None:
+            found.append((problem[0], MapProblem(path, None, problem[1])))
+    return [problem for _, problem in sorted(found, key=lambda item: item[0])]
 
 
 def _leaves(placed: dict[str, Any]) -> dict[str, Any]:
