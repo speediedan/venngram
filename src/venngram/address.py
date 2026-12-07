@@ -253,6 +253,10 @@ class LayerSet:
         Raises:
             AddressError: If an explicit index lies outside the stack.
         """
+        return self._select(depth, "Layer {i} is outside a stack of {n} blocks.")
+
+    def _select(self, depth: int, outside: str) -> tuple[int, ...]:
+        """:meth:`select`, with the message for an index outside the axis (a unit set keeps its indices here too)."""
         if self.parity is not None:
             return tuple(i for i in range(depth) if i % 2 == (1 if self.parity == "odd" else 0))
         resolve = (lambda p: p.at(depth) if isinstance(p, DepthFraction) else p)
@@ -264,7 +268,7 @@ class LayerSet:
         out = set()
         for i in items:
             if not -depth <= i < depth:
-                raise AddressError(f"Layer {i} is outside a stack of {depth} blocks.")
+                raise AddressError(outside.format(i=i, n=depth))
             out.add(i % depth)
         return tuple(sorted(out))
 
@@ -412,8 +416,9 @@ class UnitSet:
         """The unit indices at ``layer`` along an axis of ``width`` units (empty for a layer the set does not name).
 
         Raises:
-            AddressError: If a sidecar set for ``layer`` was written for an axis of another width, or this is an element
-                mask, or if whole heads cannot be resolved with the target row's ``unit_block``.
+            AddressError: If an explicit index lies outside the axis, or a sidecar set for ``layer`` was written for an
+                axis of another width, or this is an element mask, or whole heads cannot be resolved with the target
+                row's ``unit_block``.
         """
         if self.heads is not None:
             if unit_block is None:
@@ -433,11 +438,12 @@ class UnitSet:
             if (at is None or at == layer) and axis != width:
                 raise AddressError(f"The sidecar unit set {ref.file}:{ref.key} indexes an axis of {axis} units, but "
                                    f"the target at layer {layer} has {width}.")
+        outside = "Unit {i} is outside an axis of {n} units."
         if self.flat is not None:
-            return self.flat.select(width)
+            return self.flat._select(width, outside)
         for k, units in self.per_layer or ():
             if k == layer:
-                return units.select(width)
+                return units._select(width, outside)
         return ()
 
 
