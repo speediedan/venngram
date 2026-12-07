@@ -10,6 +10,15 @@ abstract: "A set-algebraic protocol for model addressing: a cross-architecture, 
 authors:
   - family-names: "Dale"
     given-names: "Dan"
+version: 0.1.0
+date-released: 2026-12-07
+identifiers:
+  - description: "venngram (all versions)"
+    type: doi
+    value: 10.5281/zenodo.24911374
+  - description: "venngram (v0.1.0)"
+    type: doi
+    value: 10.5281/zenodo.24911375
 license: "Apache-2.0"
 url: "https://venngram.readthedocs.io/"
 repository-code: "https://github.com/speediedan/venngram"

@@ -97,6 +97,9 @@ def test_unit_sets():
     assert UnitSet.parse("0:4").for_layer(None, 4096) == (0, 1, 2, 3)
     per = UnitSet.parse({12: [431], 14: "8:10"})
     assert per.layers == (12, 14) and per.for_layer(14, 64) == (8, 9) and per.for_layer(13, 64) == ()
+    for past in (UnitSet.parse([9]), UnitSet.parse({2: [0, 9]})):  # a unit, not a layer (#181)
+        with pytest.raises(AddressError, match="Unit 9 is outside an axis of 4 units"):
+            past.for_layer(2, 4)
 
 
 def test_mapping_combinators():

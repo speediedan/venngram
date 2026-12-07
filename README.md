@@ -9,6 +9,8 @@
 
 <!-- citation:badge (the concept DOI badge, written by scripts/update_citation.py after the first release) -->
 
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24911374-007ec6.svg)](https://doi.org/10.5281/zenodo.24911374)
+
 <h3>A set-algebraic protocol for model addressing</h3>
 
 venngram is a cross-architecture, data-only way to share precisely which parts of a model you mean and what to do to
@@ -63,7 +65,7 @@ The full documentation is at [venngram.readthedocs.io](https://venngram.readthed
 ## Installation
 
 ```bash
-pip install venngram                                                   # from PyPI, from 0.1.0
+pip install "venngram>=0.1,<0.2"                                       # the release, from PyPI
 pip install "venngram[hf] @ git+https://github.com/speediedan/venngram"   # main, with Transformers
 ```
 
@@ -150,7 +152,8 @@ them, and GitHub's "Cite this repository" builds a citation from it. Please cite
     title     = {{venngram}: A set-algebraic protocol for model addressing},
     year      = {2026},
     publisher = {Zenodo},
-    url       = {https://github.com/speediedan/venngram}
+    doi       = {10.5281/zenodo.24911374},
+    url       = {https://doi.org/10.5281/zenodo.24911374}
 }
 ```
 

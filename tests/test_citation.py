@@ -43,6 +43,18 @@ def record(version, doi, concept="10.5281/zenodo.100", date="2026-12-10"):
             "metadata": {"version": f"v{version}", "publication_date": date}}
 
 
+def unreleased():
+    """``CITATION.cff`` and the README as they were before the first release recorded its DOIs in them."""
+    citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    citation = re.sub(r"^(version|date-released): .*\n", "", citation, flags=re.M)
+    citation = re.sub(r"^identifiers:\n(?:[ ].*\n)+", "", citation, flags=re.M)
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = re.sub(r"^\n\[!\[DOI\]\(.*\n", "", readme, count=1, flags=re.M)
+    readme = re.sub(r"^    doi       = \{.*\n    url       = \{.*\}$",
+                    "    url       = {https://github.com/speediedan/venngram}", readme, count=1, flags=re.M)
+    return citation, readme
+
+
 def test_the_citation_file_is_valid_and_the_readme_has_its_markers():
     check_citation((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -50,10 +62,20 @@ def test_the_citation_file_is_valid_and_the_readme_has_its_markers():
     assert "## Citing venngram" in readme
 
 
-def test_releases_record_their_dois_once_and_the_first_fills_in_the_readme():
+def test_the_recorded_release_is_complete():
     h = helper()
     citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    cff, concept = check_citation(citation), h.concept_of(citation)
+    latest = cff["identifiers"][-1]
+    assert latest["description"] == f"venngram (v{cff['version']})"
+    assert h.update_citation(citation, cff["version"], str(cff["date-released"]), latest["value"], concept) == citation
+    assert h.update_readme(readme, concept) == readme
+
+
+def test_releases_record_their_dois_once_and_the_first_fills_in_the_readme():
+    h = helper()
+    citation, readme = unreleased()
     version, date, doi, concept = h.released(record("0.1.0", "10.5281/zenodo.101"))
     first = h.update_citation(citation, version, date, doi, concept)
     cff = check_citation(first)
@@ -77,7 +99,7 @@ def test_releases_record_their_dois_once_and_the_first_fills_in_the_readme():
 
 def test_a_record_under_another_concept_is_refused():
     h = helper()
-    citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    citation, _ = unreleased()
     first = h.update_citation(citation, *h.released(record("0.1.0", "10.5281/zenodo.101")))
     try:
         h.update_citation(first, *h.released(record("0.1.1", "10.5281/zenodo.202", concept="10.5281/zenodo.200")))

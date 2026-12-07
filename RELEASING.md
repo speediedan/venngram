@@ -72,7 +72,8 @@ to anything a consumer reads, after a candidate needs a new candidate and new co
 
    On the web: *Releases*, *Draft a new release*, create the tag `v<version>` on publish, and pick the merge commit as
    the target.
-1. When the TestPyPI job finishes, install that version in a scratch environment and import it:
+1. When the TestPyPI job finishes, install that version in a scratch environment and import it. The index pip reads can
+   lag the project page by a minute or so: if it has no such version yet, retry rather than treat it as a failure.
 
    ```bash
    pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ venngram==<version>
@@ -91,7 +92,8 @@ to anything a consumer reads, after a candidate needs a new candidate and new co
    python scripts/update_citation.py                                                # every later release
    ```
 
-   The first release's record is listed on the repository's page of Zenodo's GitHub integration. The script waits
+   The first release's record is listed on the repository's page of Zenodo's GitHub integration, and in
+   `https://zenodo.org/api/records?q=venngram&sort=mostrecent`. The script waits
    for Zenodo to list the version, then sets `version` and `date-released` in `CITATION.cff` and adds the version
    DOI (and, the first time, the concept DOI) under `identifiers`. The first time, it also adds the README's DOI
    badge and the concept DOI in the "Citing venngram" BibTeX entry. Running it again changes nothing. It reads the

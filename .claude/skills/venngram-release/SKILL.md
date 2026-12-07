@@ -53,6 +53,9 @@ may differ. If anything a consumer reads differs, cut the next candidate and run
 gh api repos/speediedan/venngram/hooks --jq '.[] | {id, active, events, updated_at, code: .last_response.code}'
 ```
 
+A release sends Zenodo several events. One delivery answering 409, "The release has already been received", is normal:
+check that the record exists rather than redelivering.
+
 ## Asking
 
 Ask once, with the evidence, naming the pull request and its head, the tag, the target and the notes file. Say that
